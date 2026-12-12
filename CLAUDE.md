@@ -67,7 +67,7 @@ Problem objects look like `{text, answer, key, vis, diff, story?}`. `key` is the
 
 ---
 
-## 3. Gameplay as it stands (v6.5)
+## 3. Gameplay as it stands (v6.6)
 
 - **Offense:** before each snap the defense shows a look (Blitz / Stacked box / Deep coverage) with a coaching tip. Player picks Run (easy math) / Pass (medium) / Deep Bomb (hard). Right answer + right call = big gain; right answer + OK call = small gain; Deep Bomb vs Blitz risks a sack; a **wrong** Deep Bomb can be intercepted. 4th down: go for it, punt, or field goal (in range).
 - **Defense:** opponent drives one play at a time; each snap = one problem. Right answer usually stops the play; the `OPP` setting (Easy/Normal/Tough) sets how often they make a play anyway (`luck` 0.03 / 0.25 / 0.30). Tuned by simulation so a ~95%-accurate kid on Normal gives up roughly one score a game.
@@ -80,6 +80,7 @@ Problem objects look like `{text, answer, key, vis, diff, story?}`. `key` is the
 - **Practice facts (v6.5):** `troubleFacts()` (math.js) = the kid's most-missed facts (2+ tries, under 80%), shown in Coach's Corner → "Practice these". Two ways they get used:
   - **In games** (per-kid switch `focus`, on by default): `gen()` serves one on `FOCUS_RATE` = 25% of Run/Pass/defense problems (never Deep Bomb), built by `factProblem(key)`, with a "⭐ Practice fact" badge. They have `focus:true, adapt:false`: counted in `facts` and game stats, **never in the ladder window**, so working on weak facts can't drop his step.
   - **Practice drill** (`practiceDrill()` in coach.js): "⭐ Practice drill" button → "Practice Field": 10 questions from the list, no football, a missed fact comes back later in the same drill, 🏈 per right answer. Uses `ask(p,{noStat:true})` and logs only `facts` (no game stats, no ladder, no record).
+- **Film room hint (v6.6):** the 🎬 button during a question shows `hintHTML(p,false)`: the same picture/strategy but **never the answer** (Scott's son figured out the old one just printed it). The worked answer (`hintHTML(p)`, reveal) only appears on the "Almost! Let's look" card after a miss.
 - **Title music** is on by default. Phones play no sound until the first tap, so the 🎵 button says "Tap for music" until then and a tap starts it rather than switching it off (that was why it seemed off by default). Save v4 turned music back on once for everyone.
 - **Clock:** 2/3/5-minute quarters, halftime Stat Attack, overtime if tied.
 - **Play clock:** optional, **off by default** — Scott's son may know an answer but type slowly. When on, beating it = +5 yards (offense) / sack (defense). Never a penalty.

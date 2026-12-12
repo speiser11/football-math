@@ -132,24 +132,33 @@ function choicesFor(p){
   return shuf([A,...out]);
 }
 function dots(n,cls=''){return Array.from({length:n},()=>`<div class="dot ${cls}"></div>`).join('')}
-function hintHTML(p){
+/* hintHTML(p, reveal): reveal=true is the "Almost! Let's look" card after a miss (shows the worked answer).
+   reveal=false is the Film room hint during the question: same pictures and strategy, but never the answer. */
+function hintHTML(p,reveal=true){
   const v=p.vis; if(!v) return '';
-  if(v.k==='add') return `<div class="hint"><div class="grp">${dots(v.a)}</div><div class="htext" style="align-self:center">+</div><div class="grp">${dots(v.b,'s')}</div></div><div class="htext">Count them all: ${v.a+v.b}</div>`;
-  if(v.k==='up'){const steps=Array.from({length:v.b},(_,i)=>v.a+i+1).join(', '); return `<div class="htext">Start at <b>${v.a}</b> and count up ${v.b}:<br>${steps}</div>`}
-  if(v.k==='sub') return `<div class="hint"><div class="grp" style="max-width:260px">${dots(v.a-v.b)}${dots(v.b,'x')}</div></div><div class="htext">Take away ${v.b}, count what's left: ${v.a-v.b}</div>`;
-  if(v.k==='sub2') return `<div class="htext">Start at <b>${v.a}</b> and count back ${v.b}:<br>${Array.from({length:v.b},(_,i)=>v.a-i-1).join(', ')}</div>`;
-  if(v.k==='mul'){ if(v.a*v.b>100) return `<div class="htext">${v.a} groups of ${v.b}</div>`; return `<div class="hint">${Array.from({length:v.a},()=>`<div class="grp">${dots(v.b)}</div>`).join('')}</div><div class="htext">${v.a} groups of ${v.b} = ${v.a*v.b}</div>`}
-  if(v.k==='tens'){ const plus=p.text.includes('+'), stepN=v.b/10, seq=Array.from({length:stepN},(_,i)=>plus?v.a+10*(i+1):v.a-10*(i+1)).join(', ');
-    return `<div class="htext">Start at <b>${v.a}</b> and count ${plus?'up':'back'} by tens:<br>${seq}</div>`; }
-  if(v.k==='col'){ const plus=p.text.includes('+'), w=String(Math.max(v.a,v.b)).length+1, pad=x=>String(x).padStart(w,' ');
-    return `<pre class="colm">${pad(v.a)}\n${plus?'+':'−'}${pad(v.b).slice(1)}\n${'─'.repeat(w)}\n${pad(p.answer)}</pre><div class="htext">Line them up. Ones first, then tens${w>3?', then hundreds':''}.</div>`; }
-  if(v.k==='mtens'){ const t=v.b/10; return `<div class="htext">${v.a} × ${t} = ${v.a*t}<br>so ${v.a} × ${v.b} = ${v.a*t}<b>0</b></div>`; }
+  const first=(arr,n)=>n>0?arr.slice(0,n).join(', ')+', …':'…';
+  if(v.k==='add') return `<div class="hint"><div class="grp">${dots(v.a)}</div><div class="htext" style="align-self:center">+</div><div class="grp">${dots(v.b,'s')}</div></div><div class="htext">${reveal?`Count them all: ${v.a+v.b}`:'Count them all!'}</div>`;
+  if(v.k==='up'){const steps=Array.from({length:v.b},(_,i)=>v.a+i+1); return `<div class="htext">Start at <b>${v.a}</b> and count up ${v.b}:<br>${reveal?steps.join(', '):first(steps,Math.min(2,v.b-1))}</div>`}
+  if(v.k==='sub') return `<div class="hint"><div class="grp" style="max-width:260px">${dots(v.a-v.b)}${dots(v.b,'x')}</div></div><div class="htext">Take away ${v.b}, count what's left${reveal?': '+(v.a-v.b):'!'}</div>`;
+  if(v.k==='sub2'){const steps=Array.from({length:v.b},(_,i)=>v.a-i-1); return `<div class="htext">Start at <b>${v.a}</b> and count back ${v.b}:<br>${reveal?steps.join(', '):first(steps,Math.min(2,v.b-1))}</div>`}
+  if(v.k==='mul'){ if(v.a*v.b>100) return `<div class="htext">${v.a} groups of ${v.b}${reveal?'':`<br>Count by ${v.b}s: ${first(Array.from({length:v.a},(_,i)=>v.b*(i+1)),Math.min(2,v.a-1))}`}</div>`;
+    return `<div class="hint">${Array.from({length:v.a},()=>`<div class="grp">${dots(v.b)}</div>`).join('')}</div><div class="htext">${v.a} groups of ${v.b}${reveal?` = ${v.a*v.b}`:`<br>Count by ${v.b}s: ${first(Array.from({length:v.a},(_,i)=>v.b*(i+1)),Math.min(2,v.a-1))}`}</div>`}
+  if(v.k==='tens'){ const plus=p.text.includes('+'), stepN=v.b/10, seq=Array.from({length:stepN},(_,i)=>plus?v.a+10*(i+1):v.a-10*(i+1));
+    return `<div class="htext">Start at <b>${v.a}</b> and count ${plus?'up':'back'} by tens${reveal?':<br>'+seq.join(', '):` ${stepN} time${stepN>1?'s':''}:<br>${first(seq,Math.min(1,stepN-1))}`}</div>`; }
+  if(v.k==='col'){ const plus=p.text.includes('+'), w=String(Math.max(v.a,v.b,p.answer)).length+1, pad=x=>String(x).padStart(w,' ');
+    return `<pre class="colm">${pad(v.a)}\n${plus?'+':'−'}${pad(v.b).slice(1)}\n${'─'.repeat(w)}\n${reveal?pad(p.answer):' '.repeat(w)}</pre><div class="htext">Line them up. Ones first, then tens${w>3?', then hundreds':''}.</div>`; }
+  if(v.k==='mtens'){ const t=v.b/10; return reveal?`<div class="htext">${v.a} × ${t} = ${v.a*t}<br>so ${v.a} × ${v.b} = ${v.a*t}<b>0</b></div>`
+    :`<div class="htext">First do ${v.a} × ${t}.<br>Then put a <b>0</b> on the end.</div>`; }
   if(v.k==='split'){ const parts=String(v.a).split('').map((d,i,arr)=>+d*10**(arr.length-1-i)).filter(x=>x);
-    return `<div class="htext">Break ${v.a} apart: ${parts.join(' + ')}<br>${parts.map(x=>`${x} × ${v.b} = ${x*v.b}`).join('<br>')}<br>Add them: <b>${v.a*v.b}</b></div>`; }
-  if(v.k==='divr'){ const body=v.a<=60?`<div class="hint">${Array.from({length:v.b},()=>`<div class="grp">${dots(v.q)}</div>`).join('')}<div class="grp">${dots(v.m,'x')}</div></div>`:'';
+    return reveal?`<div class="htext">Break ${v.a} apart: ${parts.join(' + ')}<br>${parts.map(x=>`${x} × ${v.b} = ${x*v.b}`).join('<br>')}<br>Add them: <b>${v.a*v.b}</b></div>`
+      :`<div class="htext">Break ${v.a} apart: ${parts.join(' + ')}<br>Do ${parts.map(x=>`${x} × ${v.b}`).join(' and ')},<br>then add them up.</div>`; }
+  if(v.k==='divr'){ if(!reveal) return `${v.a<=60?`<div class="hint"><div class="grp" style="max-width:300px">${dots(v.a)}</div></div>`:''}<div class="htext">Share ${v.a} into ${v.b} equal groups.<br>How many in each? How many left over?</div>`;
+    const body=v.a<=60?`<div class="hint">${Array.from({length:v.b},()=>`<div class="grp">${dots(v.q)}</div>`).join('')}<div class="grp">${dots(v.m,'x')}</div></div>`:'';
     return `${body}<div class="htext">${v.b} groups of ${v.q} = ${v.b*v.q}, with <b>${v.m}</b> left over<br>${v.a} ÷ ${v.b} = ${v.q} R ${v.m}</div>`; }
   if(v.k==='ldiv'){ const q=v.a/v.b, qt=Math.floor(q/10)*10, rest=v.a-qt*v.b;
-    return `<div class="htext">Split ${v.a} into ${qt*v.b} + ${rest}<br>${qt*v.b} ÷ ${v.b} = ${qt}, ${rest} ÷ ${v.b} = ${q-qt}<br>${qt} + ${q-qt} = <b>${q}</b></div>`; }
-  if(v.k==='div'){const q=v.a/v.b; return `<div class="hint">${Array.from({length:v.b},()=>`<div class="grp">${dots(q)}</div>`).join('')}</div><div class="htext">${v.a} shared into ${v.b} groups = ${q} each</div>`}
+    return reveal?`<div class="htext">Split ${v.a} into ${qt*v.b} + ${rest}<br>${qt*v.b} ÷ ${v.b} = ${qt}, ${rest} ÷ ${v.b} = ${q-qt}<br>${qt} + ${q-qt} = <b>${q}</b></div>`
+      :`<div class="htext">Split ${v.a} into ${qt*v.b} + ${rest}<br>Do ${qt*v.b} ÷ ${v.b} and ${rest} ÷ ${v.b},<br>then add them up.</div>`; }
+  if(v.k==='div'){const q=v.a/v.b; if(!reveal) return `<div class="hint"><div class="grp" style="max-width:300px">${dots(v.a)}</div></div><div class="htext">Share ${v.a} into ${v.b} equal groups.<br>Think: ${v.b} × ? = ${v.a}</div>`;
+    return `<div class="hint">${Array.from({length:v.b},()=>`<div class="grp">${dots(q)}</div>`).join('')}</div><div class="htext">${v.a} shared into ${v.b} groups = ${q} each</div>`}
   return '';
 }

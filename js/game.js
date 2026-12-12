@@ -14,8 +14,8 @@ function ask(p,opts={}){
         <div class="snaphead"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="badge" style="background:${opts.color||'#13385a'}">${opts.title||''}</span><span class="sit">${opts.sit||''}</span>${p.focus?'<span class="focusb">⭐ Practice fact</span>':''}</div>${opts.extra||''}</div>
         ${opts.clock?`<div class="shot"><span class="label">Play clock</span><div class="tr"><div class="fl" id="pcf"></div></div><span class="n" id="pcn"></span></div>`:''}
         <div class="eqrow">${p.story?`<div class="eq story">${p.text}</div>`:`<div class="eq">${p.text}</div><div class="eqs">=</div>`}<div class="ans" id="ans">${val||'&nbsp;'}</div></div>
-        ${p.vis&&!p.story?`<div class="film"><button id="film">${hint?'Hide film room':'Film room: show me'}</button></div>`:''}
-        ${hint?hintHTML(p):''}
+        ${p.vis&&!p.story?`<div class="film"><button id="film">${hint?'Hide film room':'🎬 Film room: hint'}</button></div>`:''}
+        ${hint?hintHTML(p,false):''}
         ${tap?`<div class="choices">${ch.map(n=>`<button data-v="${n}">${n}</button>`).join('')}</div>`
           :`<div class="pad">${[1,2,3,4,5,6,7,8,9,0].map(n=>`<button data-n="${n}">${n}</button>`).join('')}<button class="del" data-n="del">⌫</button><button class="go" data-n="go">HIKE!</button></div>`}
       </div>`;

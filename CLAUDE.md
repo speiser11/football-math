@@ -8,7 +8,7 @@ Read this first, then the file in `js/` for whatever you're changing (map in §2
 
 ## 1. How it's built
 
-- **Static site, no build step.** `index.html` is a ~30-line shell: it loads `css/style.css` and ten plain scripts from `js/` **in order** (`teams → core → audio → math → players → field → screens → game → coach → main`). They are classic scripts, not ES modules: they share globals, and a file may only *run* code at load time that uses things from files above it (calling later files from inside functions is fine). Every `<link>`/`<script>` has the same `?v=` number — **bump it on all of them when releasing** so phones don't mix cached old and new files. `snd/` holds recorded audio clips. `archive/` holds parked features that are **not loaded** by the page (currently player cards + locker room; see the header of `archive/player-cards.js` for how to restore). `manifest.json` + `icon-*.png` make "Add to Home Screen" work.
+- **Static site, no build step.** `index.html` is a ~30-line shell: it loads `css/style.css` and ten plain scripts from `js/` **in order** (`teams → core → audio → math → players → field → screens → game → coach → main`). They are classic scripts, not ES modules: they share globals, and a file may only *run* code at load time that uses things from files above it (calling later files from inside functions is fine). Every `<link>`/`<script>` has the same `?v=` number — **bump it on all of them when releasing** so phones don't mix cached old and new files. `snd/` holds recorded audio clips. `archive/` holds parked features that are **not loaded** by the page (currently player cards + locker room; see the header of `archive/player-cards.js` for how to restore). `manifest.json` + `icon-*.png` make "Add to Home Screen" work. `sw.js` is the service worker for **offline play** (v6.7): registered from an inline script at the bottom of `index.html` as `sw.js?v=…` (same number, so the usual bump installs a fresh cache). Page = network first (4 s timeout, then saved copy); every other file = saved copy first. It precaches every css/js the page links to, the fonts, icons and the `snd/` clips listed in its `EXTRA` array — **add new sound files or images there**.
 - **No backend, no accounts, no analytics.** Everything lives in `localStorage` under key `footballMath1`: device settings at the top level, and one entry per kid in `saved.players` (see `js/core.js` for the shape). Progress survives a wipe only through the **backup code** (§3). Keep it this way unless Scott decides otherwise — kids under 13 play this (COPPA).
 - **Rendering:** the field is a `<canvas>` drawn every frame (`draw()` / `drawPlayer()`) with a perspective "broadcast" camera. All UI around it is DOM.
 - **Fonts:** Google Fonts (Saira Condensed, Saira, DotGothic16 for the halftime LED board).
@@ -67,7 +67,7 @@ Problem objects look like `{text, answer, key, vis, diff, story?}`. `key` is the
 
 ---
 
-## 3. Gameplay as it stands (v6.6)
+## 3. Gameplay as it stands (v6.7)
 
 - **Offense:** before each snap the defense shows a look (Blitz / Stacked box / Deep coverage) with a coaching tip. Player picks Run (easy math) / Pass (medium) / Deep Bomb (hard). Right answer + right call = big gain; right answer + OK call = small gain; Deep Bomb vs Blitz risks a sack; a **wrong** Deep Bomb can be intercepted. 4th down: go for it, punt, or field goal (in range).
 - **Defense:** opponent drives one play at a time; each snap = one problem. Right answer usually stops the play; the `OPP` setting (Easy/Normal/Tough) sets how often they make a play anyway (`luck` 0.03 / 0.25 / 0.30). Tuned by simulation so a ~95%-accurate kid on Normal gives up roughly one score a game.
@@ -145,7 +145,7 @@ Settings pick a **grade** instead of a generic level. Each grade maps the three 
 
 ### Also worth doing (lower priority)
 - **Resume a game** after the app is closed/backgrounded (save `G` + current phase to `localStorage`).
-- **Works offline** — add a small service worker caching `index.html`, `css/`, `js/`, `snd/`, icons, fonts.
+- ~~**Works offline**~~ — DONE in v6.7 (`sw.js`). Kids play it in the Amazon Kids browser on Fire tablets (Scott, 2026-12), which is why this mattered.
 - **Coach's Corner** — built in v6.4 (see §3). Original note: `saved.facts` still records right/wrong per × fact (`{"6x7":[right,wrong]}`) but nothing shows it. A simple "Coach's report" (the old times-table map idea, without player cards) could read it. The old drawing code (`factState()`, `lockerRoom()`) was deleted in the v6 cleanup; it's in git history (commit `ae9d1df`).
 - **Dad vs kid / sibling mode** — two players, one device, each at their own grade.
 - **Recorded voice clips** (Scott's own) for "Hike!", "Touchdown!", "First down!".
@@ -156,7 +156,7 @@ Settings pick a **grade** instead of a generic level. Each grade maps the three 
 ## 5. Things to keep in mind
 
 **Rules that keep the code from drifting (added in the v6 cleanup):**
-- **Releasing? Bump `?v=`** on every `<link>`/`<script>` in `index.html` (all the same number). Otherwise a phone can run a cached old `js/` file with a new one and break.
+- **Releasing? Bump `?v=`** on every `<link>`/`<script>` in `index.html` **and the `sw.js?v=` registration** (all the same number; `sed -i 's/?v=OLD/?v=NEW/g' index.html` does all of them). Otherwise a phone can run a cached old `js/` file with a new one and break.
 - **New file in `js/`?** Add it to `index.html` in the right spot of the load order, and list it in §2.
 - **Ladder skills are referred to by `id`, never by position.** To add a skill, insert `{id, g, tag, f}` anywhere in `STEPS`; saved progress, grade starts and `mathBand()` all key off ids, so nothing shifts. Never write `curStep() < 7`; write `curStep() < SI.mul2510`. Don't rename or delete an id without a `migrateSave()` step for it.
 - **Changing what's saved?** Bump `SAVE_VERSION` (core.js) and add one `if(v < N){…}` block to `migrateSave()` (players.js); per-kid fields also go in `newPlayer()` and get validated in `fixPlayer()`. Don't patch old saved data anywhere else.

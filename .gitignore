@@ -1,3 +1,5 @@
 # stray screenshots from local testing (app icons are kept)
 /*.png
 !/icon-*.png
+/android/build/
+/app/*.idsig

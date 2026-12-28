@@ -27,6 +27,7 @@ function migrateSave(){
   if(v<6){   // v6: stars and prizes. Games already played count: one star each, up to one prize's worth
     for(const p of saved.players||[]) if(p&&p.stars===undefined){ const rc=p.record||{}; p.stars=Math.min(PRIZE_COST,(rc.w|0)+(rc.l|0)+(rc.t|0)); }
   }
+  // v8: players get `game`, `played`, `backedUp` — defaults filled in by fixPlayer
   // v7: players get `weather` — default filled in by fixPlayer
   // v5: players get `focus` (practice facts in games) — default filled in by fixPlayer
   if(!Array.isArray(saved.players)||!saved.players.length) saved.players=[newPlayer('Player 1')];
@@ -53,6 +54,8 @@ function fixPlayer(p){
   if(!Array.isArray(p.ladderLog)) p.ladderLog=[];
   if(typeof p.focus!=='boolean') p.focus=true;
   if(!['surprise','day','night','sunset','snow','rain','roof'].includes(p.weather)) p.weather='surprise';   // WEATHERS loads after this file
+  const gm=p.game; if(gm&&!(gm.g&&TEAMS[gm.g.homeT]&&TEAMS[gm.g.awayT]&&gm.g.redo&&['play','drive','defense','defend','xp','end'].includes(gm.next)&&(gm.next!=='defend'||gm.arg))) p.game=null;
+  p.played=+p.played||0; p.backedUp=p.backedUp|0;
   p.owned=Array.isArray(p.owned)?[...new Set(p.owned)].filter(id=>ITEM[id]):[];
   p.stars=Math.max(PRIZE_COST*p.owned.length,p.stars|0);
   const gr=typeof p.gear==='object'&&p.gear||{}; p.gear={}; for(const k of KINDS) p.gear[k]=p.owned.includes(gr[k])&&ITEM[gr[k]].kind===k?gr[k]:null;
@@ -155,19 +158,20 @@ function readCode(str){
     prizes={owned, stars:owned.length*PRIZE_COST+val.bank, gear:{cele:first('cele'),ball:first('ball'),team:first('team')}}; }
   return {...prizes, grade:val.grade, stepId:CODE_STEP_IDS[val.step], homeT:CODE_TEAMS[val.home], awayT:CODE_TEAMS[val.away], opp:OPPS[val.opp], ansMode:AMODES[val.ans], record:{w:val.w,l:val.l,t:val.t}};
 }
-function restoreCode(p,data){ Object.assign(p,data,{win:[]}); fixPlayer(p); store.set(saved); }
+function restoreCode(p,data){ Object.assign(p,data,{win:[],game:null}); fixPlayer(p); store.set(saved); }
 
 /* Settings rows for the current player's backup code */
 function backupHTML(){
   const p=me();
   return `<div class="setrow"><span class="label">${esc(p.name)}'s backup code</span>
       <div class="bcode" id="bcode">${backupCode(p)}</div>
-      <div class="extras" style="margin-top:6px"><button class="ghost" id="bcopy">Copy</button><button class="ghost" id="bopen">Enter a code</button></div>
-      <div class="note">Write it down. It brings back ${esc(p.name)}'s grade, math step, teams, record and prizes on any device. Copy a fresh one now and then — it changes after every game.</div>
+      <div class="extras" style="margin-top:6px">${IN_APP?'':'<button class="cta small" id="bsend">Send backup link</button>'}<button class="ghost" id="bcopy">Copy code</button><button class="ghost" id="bopen">Enter a code</button></div>
+      <div class="note">${IN_APP?'Write it down.':'Send yourself the link, or write the code down.'} Either one brings back ${esc(p.name)}'s grade, math step, teams, record and prizes on any device. It changes after every game, so save a new one now and then. It doesn't include a game in progress.</div>
       <div id="brestore"></div></div>`;
 }
 function bindBackup(){
-  $('#bcopy').onclick=()=>{ const c=$('#bcode').textContent; const done=()=>{ $('#bcopy').textContent='Copied!'; setTimeout(()=>{ const b=$('#bcopy'); if(b) b.textContent='Copy'; },1500); };
+  if($('#bsend')) $('#bsend').onclick=e=>sendBackup(e.currentTarget);
+  $('#bcopy').onclick=()=>{ const c=$('#bcode').textContent; const done=()=>{ $('#bcopy').textContent='Copied!'; markBackedUp(); setTimeout(()=>{ const b=$('#bcopy'); if(b) b.textContent='Copy code'; },1500); };
     try{ navigator.clipboard.writeText(c).then(done,()=>{}); }catch(e){} };
   $('#bopen').onclick=()=>{ $('#brestore').innerHTML=`<input class="pname code" id="bin" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX">
       <div class="extras" style="margin-top:6px"><button class="cta small" id="bcheck">Check code</button></div><div id="bmsg"></div>`;

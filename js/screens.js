@@ -34,6 +34,7 @@ function startScreen(){
     <p class="tagline">Solve it to run the play. Bigger plays, harder math.</p>
     <button class="who" id="who">${helmetSVG(h,30)}<span class="wn">${esc(me().name)}</span><span class="ws">${saved.players.length>1?'Switch player':'Add a player'}</span></button>
     ${starButton()}
+    ${me().game?`<button class="cta keep" id="keep">▶ KEEP PLAYING<small>${gameLine(me().game)}</small></button>`:''}
     <div class="matchup">
       <button class="tcard" id="pickH"><span class="label">Your team</span>${helmetSVG(h,84)}<span class="nm">${h.name}</span><span class="chg">Change team</span></button>
       <div class="vs">VS</div>
@@ -43,7 +44,8 @@ function startScreen(){
     <div class="opt"><span class="label">Grade</span>${segHTML('grade',GRADES.map((g,i)=>({v:i,l:g.l,s:g.s})),me().grade)}
       <div class="note ladder" id="ladder">${ladderText()}</div></div>
     <div class="opt"><span class="label">Opponent</span>${segHTML('opp',[{v:'easy',l:'Easy',s:'scores rarely'},{v:'normal',l:'Normal',s:'close games'},{v:'tough',l:'Tough',s:'you need stops'}],me().opp)}</div>
-    <button class="cta" id="kick">KICKOFF</button>
+    <button class="${me().game?'ghost newgame':'cta'}" id="kick">${me().game?'New game':'KICKOFF'}</button>
+    ${saveStatus()}
     <button class="ghost coachbtn" id="coach">📋 Coach's Corner</button>
     <details class="settings glass"><summary>Settings</summary>
       <div class="setrow"><span class="label">Quarter length</span>${segHTML('qlen',[{v:120,l:'2 min',s:'quick'},{v:180,l:'3 min',s:'regular'},{v:300,l:'5 min',s:'long'}],saved.qLen)}</div>
@@ -72,7 +74,8 @@ function startScreen(){
   tsnd();
   bindBackup(); $('#who').onclick=()=>playersModal(); $('#prizes').onclick=openPrizes; $('#wx').onclick=weatherModal; $('#coach').onclick=()=>coachCorner();
   $('#pickH').onclick=()=>teamPicker('homeT'); $('#pickA').onclick=()=>teamPicker('awayT');
-  $('#kick').onclick=()=>{ musicStop(); ac(); unlockAudio(); newGame(); gameScreen(); horn(); roar(1.1,2.6); setTimeout(whistle,1200); setTimeout(()=>crowdBed(true),1500); setTimeout(()=>startDrive(25),900); };
+  if($('#keep')) $('#keep').onclick=resumeGame; bindSaveStatus();
+  $('#kick').onclick=()=>startOver(()=>{ musicStop(); ac(); unlockAudio(); newGame(); gameScreen(); horn(); roar(1.1,2.6); setTimeout(whistle,1200); setTimeout(()=>crowdBed(true),1500); const id=GAME; setTimeout(()=>{ if(id===GAME) startDrive(25); },900); });
 }
 function teamPicker(key){
   const other=key==='homeT'?'awayT':'homeT';
@@ -98,7 +101,7 @@ function gameScreen(){
   <div class="lower"><div class="bar" style="background:${h.c1}"></div><div class="txt info" id="tk">&nbsp;</div><div class="hud"><button id="snd" aria-label="Sound on or off">${saved.sound?'🔊':'🔇'}</button><button id="quit" aria-label="Leave game">✕</button></div></div>
   <div class="panel" id="panel"></div>`;
   $('#snd').onclick=()=>{ saved.sound=!saved.sound; store.set(saved); $('#snd').textContent=saved.sound?'🔊':'🔇'; crowdBed(saved.sound); };
-  $('#quit').onclick=()=>{ const prev=G._panel; $('#panel').innerHTML=`<div class="ptitle">Leave this game?</div><div class="extras"><button class="ghost" id="qy">Yes, go home</button><button class="cta" style="font-size:20px;padding:8px 20px" id="qn">Keep playing</button></div>`; $('#qy').onclick=startScreen; $('#qn').onclick=()=>{ if(prev)prev(); }; };
+  $('#quit').onclick=()=>{ const prev=G._panel; $('#panel').innerHTML=`<div class="ptitle">Leave this game?</div><div class="note" style="margin:0 auto;text-align:center">✓ It's saved. You can finish it later.</div><div class="extras"><button class="ghost" id="qy">Yes, go home</button><button class="cta" style="font-size:20px;padding:8px 20px" id="qn">Keep playing</button></div>`; $('#qy').onclick=startScreen; $('#qn').onclick=()=>{ if(prev)prev(); }; };
   setFormation('home',25,'normal',0);
   updateBoard();
 }

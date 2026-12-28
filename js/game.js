@@ -57,6 +57,7 @@ function recordAnswer(p,ok){
   if(p.step!=null){ const id=STEPS[p.step].id, sk=me().skills[id]||[0,0]; sk[ok?0:1]++; me().skills[id]=sk; }   // per-skill accuracy
   const up=p.adapt? adaptRecord(ok) : 0;
   answerStars(ok, ok&&was&&!isTrouble(me().facts[fk]), up);
+  saveAnswer();
   return up;
 }
 function addMiss(p){ if(p.key&&!G.missed.includes(p.text)) G.missed.push(p.text); if(p.diff&&p.key){ const ex=G.redo[p.diff].find(x=>x.key===p.key); if(ex) ex.missN=G.n; else G.redo[p.diff].push({...p,missN:G.n}); } }
@@ -82,7 +83,7 @@ async function quarterBreak(next,arg){
 }
 async function startDrive(start){
   if(G.quit) return;
-  G.offSide='home'; G.pos=Math.round(start); G.down=1; G.toGo=Math.min(10,100-G.pos); G.lines=true;
+  G.offSide='home'; G.pos=Math.round(start); G.down=1; G.toGo=Math.min(10,100-G.pos); G.lines=true; checkpoint('drive',start);
   updateBoard(); waiting();
   await setFormation('home',G.pos);
   lower(G.ot?'OVERTIME — score to win!':`${T().name} ball at the ${spotText(G.pos)}`,'info');
@@ -116,7 +117,8 @@ function lookIcon(k){
 
 function callPlay(){
   if(G.quit) return;
-  if(!G.look) G.look=chooseLook();
+  G.offSide='home'; G.lines=true; if(!G.look) G.look=chooseLook();
+  checkpoint('play');
   updateBoard(); setFormation('home',G.pos);
   const L=LOOKS[G.look], on=O().name;
   const canFG=G.pos>=60, fgDist=100-G.pos+17, fourth=G.down===4, late=!G.ot&&G.clock<=40&&(G.q===2||G.q===4);
@@ -166,8 +168,9 @@ async function runPlay(type){
   G.look=null;
   if(kind==='int'){
     runClock(r(6,10));
+    const at=Math.max(8,Math.min(92,Math.round(out.intPos||old+15))); checkpoint('defense',at);
     lower(`INTERCEPTED! ${O().name} take over`,'bad'); await wait(1500);
-    return goTo('defense',Math.max(8,Math.min(92,Math.round(out.intPos||old+15))));
+    return goTo('defense',at);
   }
   runClock(kind==='inc'?r(5,8):td?r(8,14):r(24,36));
   G.pos=old+gain; updateBoard();
@@ -178,6 +181,7 @@ async function runPlay(type){
   else if(kind==='inc') lower(note==='covered'?`Deep ball… covered! Incomplete`:`${QB}'s pass falls incomplete`,'bad');
   else if(kind==='run') lower(note==='stuffed'?`${RB} stuffed by the stacked box`:ok&&match==='best'?`Great call! ${RB} breaks loose for ${gain}`:`${RB} for ${gain} yards`, ok&&gain>2?'good':'bad');
   else lower(match==='best'?`Great call! ${QB} to ${WR} — ${gain} yards!`:`${QB} to ${WR}${note?` (${note})`:''} — ${gain} yards`,'good');
+  if(G.toGo-gain<=0) checkpoint('play',null,{down:1,toGo:Math.min(10,100-G.pos)}); else if(G.down>=4) checkpoint('defense',G.pos); else checkpoint('play',null,{down:G.down+1,toGo:G.toGo-gain});
   await wait(1200);
   G.toGo-=gain;
   if(G.toGo<=0){ G.down=1; G.toGo=Math.min(10,100-G.pos); lower('FIRST DOWN!','good'); roar(.6,1.3); updateBoard(); await wait(1000); }
@@ -185,10 +189,13 @@ async function runPlay(type){
   goTo('play');
 }
 async function touchdown(carrier,name){
-  G.home+=6; updateBoard(); roar(1.5,3.8); horn(); setTimeout(fanfare,700); confetti();
+  G.home+=6; checkpoint('xp'); updateBoard(); roar(1.5,3.8); horn(); setTimeout(fanfare,700); confetti();
   lower(`TOUCHDOWN ${name?name.toUpperCase():T().name.toUpperCase()}!`,'good');
   waiting('TOUCHDOWN');
   await celebrate(carrier);
+  extraPoint();
+}
+async function extraPoint(){
   const before=G.home, R=RS(G.homeT);
   const p=curStep()<SI.addsub20
     ? {text:'6 + 1', answer:7, vis:{k:'add',a:6,b:1}}
@@ -198,6 +205,7 @@ async function touchdown(carrier,name){
   waiting();
   await animPlay('home',85,{kind:'fg',good:res.ok});
   if(res.ok){ G.home+=1; lower(`${last(R.K[1])}'s extra point is good`,'good'); } else lower('Extra point missed','bad');
+  checkpoint('defense',75);
   updateBoard(); await wait(1200);
   goTo('defense',75);
 }
@@ -215,13 +223,14 @@ async function fieldGoal(){
   await animPlay('home',G.pos,{kind:'fg',good:res.ok});
   runClock(r(5,8));
   if(res.ok){ G.home+=3; updateBoard(); fanfare(); lower(`${last(R.K[1])} — IT'S GOOD! +3`,'good'); } else lower('No good — wide','bad');
+  checkpoint('defense',75);
   await wait(1500); goTo('defense',75);
 }
 async function punt(){
   waiting();
   const land=Math.min(92,G.pos+r(38,45));
   await animPlay('home',G.pos,{kind:'punt',land});
-  runClock(r(8,12)); lower('Booming punt','info'); await wait(1000);
+  runClock(r(8,12)); checkpoint('defense',land); lower('Booming punt','info'); await wait(1000);
   goTo('defense',land);
 }
 
@@ -233,18 +242,19 @@ async function punt(){
 const OPP={easy:{luck:.03,good:[[.27,'sack'],[.36,'inc'],[.25,'run',0,2],[.12,'pass',3,5]],fg:.65},
            normal:{luck:.25,good:[[.15,'sack'],[.25,'inc'],[.25,'run',1,4],[.35,'pass',4,8]],fg:.85},
            tough:{luck:.3,good:[[.12,'sack'],[.22,'inc'],[.26,'run',2,5],[.4,'pass',5,9]],fg:.92}};
-async function defense(bStart){
+async function defense(bStart,mid){   // mid: {down,toGo} when picking a saved drive back up
   if(G.quit) return;
   if(G.ot && G.home>G.away) return endGame();
   const R=RS(G.awayT), on=O().name, S=OPP[me().opp]||OPP.normal;
   G.offSide='away'; G.lines=false; G.look=null;
-  let bpos=Math.round(bStart); G.bDown=1; G.bToGo=Math.min(10,bpos); updateBoard(); waiting();
+  let bpos=Math.round(bStart); G.bDown=mid?mid.down:1; G.bToGo=mid?mid.toGo:Math.min(10,bpos); updateBoard(); waiting();
   await setFormation('away',bpos);
   lower(`${on} ball — defense, let's go!`,'info'); claps();
   await wait(900);
   let start=25, plays=0;
   while(true){
     if(G.quit) return;
+    checkpoint('defend',{at:bpos,down:G.bDown,toGo:G.bToGo});
     // 4th down: kick or punt
     if(G.bDown===4){
       if(bpos<=35){
@@ -302,10 +312,12 @@ async function defense(bStart){
     G.bToGo-=gn;
     if(G.bToGo<=0){ G.bDown=1; G.bToGo=Math.min(10,bpos); updateBoard(); await wait(900); lower(`${on} first down`,'bad'); }
     else { G.bDown++; updateBoard(); }
+    checkpoint('defend',{at:bpos,down:G.bDown,toGo:G.bToGo});
     await wait(900);
     if(!G.ot && G.clock<=0){ if(G.q===1||G.q===3){ lower(`End of the ${ord(G.q)} quarter`,'info'); await wait(1200); G.q++; G.clock=G.qLen; updateBoard(); } else break; }   // half / game ends mid-drive
     await setFormation('away',bpos);
   }
+  checkpoint(G.ot?'end':'drive',start);
   updateBoard(); await wait(1700);
   if(G.ot) return endGame();
   goTo('drive',start);
@@ -350,6 +362,7 @@ function statAttack(){
 /* ---------- end ---------- */
 function endGame(){
   if(G.quit) return;
+  me().game=null;   // finished: saved below together with the record
   G.offSide='home'; G.clock=Math.max(0,G.clock); updateBoard(); const dd=$('#dd'); if(dd) dd.textContent='FINAL';
   const win=G.home>G.away, tie=G.home===G.away;
   if(win) me().record.w++; else if(tie) me().record.t++; else me().record.l++;

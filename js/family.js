@@ -37,7 +37,7 @@ function mergeFamily(base,on,here){
   return {kids,gone,seen:on.seen};
 }
 const EMPTY={kids:[],gone:[],seen:[]};
-const localFamily=()=>({kids:saved.players.filter(p=>!blankPlayer(p)||(saved.family.base||EMPTY).kids.some(k=>k.id===p.id)||p.name!=='Player 1').map(famCopy), gone:saved.family.gone||[], seen:[]});
+const localFamily=(f=saved.family||{})=>({kids:saved.players.filter(p=>!blankPlayer(p)||(f.base||EMPTY).kids.some(k=>k.id===p.id)||p.name!=='Player 1').map(famCopy), gone:(f.gone||[]).slice(), seen:[]});
 /* put a merged family onto this device, keeping games in progress and whoever is playing now. Returns true if anything changed */
 function applyFamily(doc){
   const cur=me(), before=canon(saved.players.map(famCopy)), old=saved.players;
@@ -88,7 +88,7 @@ async function familySync(){
     const run=async()=>{ for(let i=0;i<5;i++){ const r=await syncOnce(); changed=changed||r.changed; if(r.done) return; } throw new Error('busy'); };
     if(navigator.locks) await navigator.locks.request('fm-family',run); else await run();
     if(FAM.state!=='ok'){ FAM.state='ok'; changed=true; }
-  }catch(e){ if(FAM.state!=='wait'){ FAM.state='wait'; showSaveLine(); } }
+  }catch(e){ if(FAM.state!=='wait'){ FAM.state='wait'; showSaveLine(); } familyDirty(); }   // try again in a minute
   FAM.busy=false; FAM.last=Date.now();
   if(changed){ if($('#kick')&&!document.querySelector('.modal')&&!$('.settings').open) startScreen(); else showSaveLine(); }
   if(FAM.again){ FAM.again=false; familySync(); }
@@ -129,9 +129,9 @@ function familyIntro(){
   m.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; if(b.id==='fno') m.remove(); else if(b.id==='fjoin') enterFamily(); else if(b.id==='fnew'){ b.disabled=true; b.textContent='Saving…'; startFamily(); } };
 }
 async function startFamily(){
-  const code=newCode();
-  try{ const r=await call('PUT',code,{rev:0,blob:await lockUp(code,EMPTY)}); if(r.status!==200) throw 0; }catch(e){ return famNote(OFFLINE); }
-  saved.family={code,base:null,gone:[],pend:null,at:0}; store.set(saved); await familySync(); familyShare(true);
+  const code=newCode(), doc=localFamily();   // everything goes up in one step, so a link never points at an empty family
+  try{ const r=await call('PUT',code,{rev:0,blob:await lockUp(code,doc)}); if(r.status!==200) throw 0; }catch(e){ return famNote(OFFLINE); }
+  saved.family={code,base:doc,gone:[],pend:null,at:0}; store.set(saved); await familySync(); familyShare(true);
 }
 function enterFamily(){
   const m=famModal(`<h2>FAMILY CODE</h2><p class="mtext">It's in Settings on the device where family saving is on.</p><input class="pname code" id="fin" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"><div class="note" id="fmsg"></div><div class="extras"><button class="cta small" id="fgo">Continue</button><button class="ghost" id="fno">Cancel</button></div>`);

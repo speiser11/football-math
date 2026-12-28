@@ -47,7 +47,6 @@ details.settings summary{list-style:none; cursor:pointer; font-family:'Saira Con
 .fieldwrap{position:relative; border-radius:16px; overflow:hidden; border:1px solid var(--line); background:#05080e}
 #cv{display:block; width:100%; height:clamp(230px,48vw,440px); transition:filter .35s}
 .fieldwrap.dim #cv{filter:brightness(.45) saturate(.8)}
-.stadium{position:absolute; top:10px; left:50%; transform:translateX(-50%); font-family:'Saira Condensed'; font-weight:700; font-size:12px; letter-spacing:2px; text-transform:uppercase; color:#cfd8e3; background:rgba(0,0,0,.45); padding:2px 10px; border-radius:20px; white-space:nowrap}
 .bug{position:absolute; left:50%; transform:translateX(-50%); bottom:8px; display:flex; align-items:stretch; border-radius:10px; overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,.55); font-family:'Saira Condensed'; white-space:nowrap}
 .bug .tm{display:flex; align-items:center; gap:7px; padding:3px 12px}
 .bug .ab{font-weight:900; font-size:18px; letter-spacing:1px}
@@ -169,7 +168,6 @@ details.settings summary{list-style:none; cursor:pointer; font-family:'Saira Con
   .bug .sc{font-size:22px} .bug .ab{font-size:14px} .bug .clk{font-size:16px} .bug .q{font-size:13px} .bug .dd{font-size:12px} .bug .tm{padding:2px 8px} .bug .mid{gap:6px; padding:2px 8px}
   .play .nm{font-size:17px} .play .mt{font-size:10px}
   .pad button{height:50px; font-size:24px}
-  .stadium{display:none}
 }
 
 /* ---------- players + backup code ---------- */
@@ -261,3 +259,5 @@ details.parents{margin:16px auto 0; max-width:420px} details.parents summary{cur
 .pz.big{width:min(420px,100%); margin-bottom:16px} .pz.big b{font-size:32px}
 .modal.prize .ghost{margin-top:10px} .modal.prize .cta:disabled{opacity:.4; box-shadow:none}
 @media (max-width:560px){ .pz3{grid-template-columns:1fr; max-width:270px} .pz3 .pz canvas{aspect-ratio:2/1} }
+
+.wxi{font-size:22px; line-height:1} .wxe{font-size:46px; line-height:1.15}

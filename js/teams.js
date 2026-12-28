@@ -40,7 +40,10 @@ const TEAMS={
   TEN:{city:'Tennessee',name:'Titans',c1:'#0C2340',c2:'#4B92DB',stadium:'Nissan Stadium'},
   WAS:{city:'Washington',name:'Commanders',c1:'#5A1414',c2:'#FFB612',stadium:'Northwest Stadium'},
 };
-Object.keys(TEAMS).forEach(k=>{TEAMS[k].abbr=k; TEAMS[k].logo=TEAMS[k].logo||''; TEAMS[k].h=TEAMS[k].h||TEAMS[k].c1;});
+Object.keys(TEAMS).forEach(k=>{TEAMS[k].abbr=k; TEAMS[k].logo=TEAMS[k].logo||''; TEAMS[k].h=TEAMS[k].h||TEAMS[k].c1; TEAMS[k].place='bowl';});
+/* what each team's stadium looks like (js/stadium.js): a roof, a skyline behind one deck, or the usual open bowl */
+'ARI ATL DAL DET HOU IND LV LAC LAR MIN NO'.split(' ').forEach(k=>TEAMS[k].place='dome');
+'BAL CAR CHI CIN CLE PIT SEA TEN'.split(' ').forEach(k=>TEAMS[k].place='city');
 
 /* =========================================================
    ROSTERS — from current NFL depth charts (Ourlads, Nov 22 2026).

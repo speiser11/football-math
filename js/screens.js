@@ -39,6 +39,7 @@ function startScreen(){
       <div class="vs">VS</div>
       <button class="tcard" id="pickA"><span class="label">Opponent</span>${helmetSVG(a,84,true)}<span class="nm">${a.name}</span><span class="chg">Change team</span></button>
     </div>
+    <button class="who" id="wx"><span class="wxi">${weatherPick().e}</span><span class="wn">${weatherPick().n}</span><span class="ws">Weather</span></button>
     <div class="opt"><span class="label">Grade</span>${segHTML('grade',GRADES.map((g,i)=>({v:i,l:g.l,s:g.s})),me().grade)}
       <div class="note ladder" id="ladder">${ladderText()}</div></div>
     <div class="opt"><span class="label">Opponent</span>${segHTML('opp',[{v:'easy',l:'Easy',s:'scores rarely'},{v:'normal',l:'Normal',s:'close games'},{v:'tough',l:'Tough',s:'you need stops'}],me().opp)}</div>
@@ -69,7 +70,7 @@ function startScreen(){
   document.addEventListener('pointerdown',()=>setTimeout(()=>{ if($('#tsnd')) tsnd(); },120),{once:true});   // first tap anywhere starts the theme (unlockAudio): update the label
   bindSeg('sndset','sound',0); const sndSeg=$('#sndset').onclick; $('#sndset').onclick=e=>{ sndSeg(e); syncMusic(); };   // update the setting first, then start/stop the theme
   tsnd();
-  bindBackup(); $('#who').onclick=()=>playersModal(); $('#prizes').onclick=openPrizes; $('#coach').onclick=()=>coachCorner();
+  bindBackup(); $('#who').onclick=()=>playersModal(); $('#prizes').onclick=openPrizes; $('#wx').onclick=weatherModal; $('#coach').onclick=()=>coachCorner();
   $('#pickH').onclick=()=>teamPicker('homeT'); $('#pickA').onclick=()=>teamPicker('awayT');
   $('#kick').onclick=()=>{ musicStop(); ac(); unlockAudio(); newGame(); gameScreen(); horn(); roar(1.1,2.6); setTimeout(whistle,1200); setTimeout(()=>crowdBed(true),1500); setTimeout(()=>startDrive(25),900); };
 }
@@ -88,7 +89,6 @@ function gameScreen(){
   const h=T(), a=O();
   $('#app').innerHTML=`
   <div class="fieldwrap" id="fw"><canvas id="cv"></canvas>
-    <div class="stadium">${h.stadium}</div>
     <div class="bug">
       <div class="tm" style="background:${h.c1}"><span class="poss" id="ph"></span><span class="ab" style="color:${h.c2==='#000000'||h.c2===h.c1?'#fff':h.c2}">${h.abbr}</span><span class="sc" id="sh">0</span></div>
       <div class="tm" style="background:${a.c1}"><span class="sc" id="sa">0</span><span class="ab" style="color:${a.c2==='#000000'||a.c2===a.c1?'#fff':a.c2}">${a.abbr}</span><span class="poss" id="pa"></span></div>

@@ -131,6 +131,7 @@ function celePose(a,now){ if(!celeOn(now)) return null; const k=a===CELE.lead?0:
 /* touchdown! runs the kid's chosen celebration, or the plain jump */
 async function celebrate(c){
   if(!c) return;
+  resetMoves(); if(c.side==='home') G.tdUntil=performance.now()+6000;
   const id=c.side==='home'?me().gear.cele:null, show=CELES[id];
   ACT.forEach(a=>{ a.kf=[[0,a.x,a.y]]; });
   if(!show){

@@ -27,6 +27,7 @@ function migrateSave(){
   if(v<6){   // v6: stars and prizes. Games already played count: one star each, up to one prize's worth
     for(const p of saved.players||[]) if(p&&p.stars===undefined){ const rc=p.record||{}; p.stars=Math.min(PRIZE_COST,(rc.w|0)+(rc.l|0)+(rc.t|0)); }
   }
+  // v7: players get `weather` — default filled in by fixPlayer
   // v5: players get `focus` (practice facts in games) — default filled in by fixPlayer
   if(!Array.isArray(saved.players)||!saved.players.length) saved.players=[newPlayer('Player 1')];
   saved.players.forEach(fixPlayer);
@@ -51,6 +52,7 @@ function fixPlayer(p){
   if(!Array.isArray(p.games)) p.games=[];
   if(!Array.isArray(p.ladderLog)) p.ladderLog=[];
   if(typeof p.focus!=='boolean') p.focus=true;
+  if(!['surprise','day','night','sunset','snow','rain','roof'].includes(p.weather)) p.weather='surprise';   // WEATHERS loads after this file
   p.owned=Array.isArray(p.owned)?[...new Set(p.owned)].filter(id=>ITEM[id]):[];
   p.stars=Math.max(PRIZE_COST*p.owned.length,p.stars|0);
   const gr=typeof p.gear==='object'&&p.gear||{}; p.gear={}; for(const k of KINDS) p.gear[k]=p.owned.includes(gr[k])&&ITEM[gr[k]].kind===k?gr[k]:null;

@@ -35,11 +35,12 @@ function ask(p,opts={}){
     const submit=()=>{
       if(done) return; done=true;
       clearInterval(timer); document.removeEventListener('keydown',onKey);
-      const ok=+val===p.answer, fast=ok&&beat; let up=0;
+      const ok=+val===p.answer, fast=ok&&beat, had=(G.stars||[]).length; let up=0;
       if(!opts.noStat) up=recordAnswer(p,ok);   // noStat: the practice drill scores its own answers
+      const won=(G.stars||[]).slice(had).filter(w=>w!=='Math level up');
       if(up>0) setTimeout(()=>{ if(gid===GAME){ lower(`⬆ LEVEL UP! Now: ${STEPS[curStep()].tag}`,'good'); chip([[76,.25],[81,.25],[88,.6]],220,'square',.05); } },250);
-      if(ok){ ding(); $('#panel').innerHTML=`<div class="fb glass"><div class="yay">${pick(['YES!','CORRECT!','NAILED IT!','BOOM!','MONEY!'])}</div><div class="eqline">${p.story?'':p.text+' = '}${p.answer}</div>${fast&&opts.burstText?`<div class="burst">⚡ ${opts.burstText}</div>`:''}${up>0?`<div class="burst">⬆ LEVEL UP!</div>`:''}</div>`;
-        setTimeout(()=>{ if(gid===GAME){ dim(false); resolve({ok,fast}); } },fast?1100:750); }
+      if(ok){ ding(); $('#panel').innerHTML=`<div class="fb glass"><div class="yay">${pick(['YES!','CORRECT!','NAILED IT!','BOOM!','MONEY!'])}</div><div class="eqline">${p.story?'':p.text+' = '}${p.answer}</div>${fast&&opts.burstText?`<div class="burst">⚡ ${opts.burstText}</div>`:''}${up>0?`<div class="burst">⬆ LEVEL UP!</div>`:''}${won.map(w=>`<div class="burst">⭐ ${w}!</div>`).join('')}</div>`;
+        setTimeout(()=>{ if(gid===GAME){ dim(false); resolve({ok,fast}); } },won.length?1500:fast?1100:750); }
       else { bonk(); $('#panel').innerHTML=`<div class="fb glass"><div class="oops">Almost! Let's look</div><div class="eqline">${p.story?'Answer: ':p.text+' = '}<span style="color:#5fe08a">${p.answer}</span></div>${hintHTML(p)}<button class="cont" id="ct">${opts.contText||'Run the play ▶'}</button></div>`;
         $('#ct').onclick=()=>{ dim(false); resolve({ok:false,fast:false}); }; }
     };
@@ -51,9 +52,12 @@ function ask(p,opts={}){
 function recordAnswer(p,ok){
   G.total++;
   if(ok){ G.right++; removeRedo(p); } else addMiss(p);
+  const fk=norm(p.key), was=isTrouble(me().facts[fk]);
   factLog(p,ok);
   if(p.step!=null){ const id=STEPS[p.step].id, sk=me().skills[id]||[0,0]; sk[ok?0:1]++; me().skills[id]=sk; }   // per-skill accuracy
-  return p.adapt? adaptRecord(ok) : 0;
+  const up=p.adapt? adaptRecord(ok) : 0;
+  answerStars(ok, ok&&was&&!isTrouble(me().facts[fk]), up);
+  return up;
 }
 function addMiss(p){ if(p.key&&!G.missed.includes(p.text)) G.missed.push(p.text); if(p.diff&&p.key){ const ex=G.redo[p.diff].find(x=>x.key===p.key); if(ex) ex.missN=G.n; else G.redo[p.diff].push({...p,missN:G.n}); } }
 function removeRedo(p){ if(p.diff&&p.key) G.redo[p.diff]=G.redo[p.diff].filter(x=>x.key!==p.key); }
@@ -350,6 +354,7 @@ function endGame(){
   const win=G.home>G.away, tie=G.home===G.away;
   if(win) me().record.w++; else if(tie) me().record.t++; else me().record.l++;
   const gl=me().games; gl.push({d:Date.now(), opp:G.awayT, us:G.home, them:G.away, right:G.right, total:G.total, from:G.startStep, to:me().stepId}); while(gl.length>30) gl.shift();
+  earnStar('Finished the game'); if(win) earnStar('Won the game');
   store.set(saved);
   if(!win&&!tie) setTimeout(loseJingle,300);
   if(win){ roar(1.5,4.5); horn(); setTimeout(winJingle,600); confetti(); setTimeout(confetti,900); G.cheerUntil=performance.now()+5000; }
@@ -360,7 +365,8 @@ function endGame(){
       <h2>${win?'VICTORY':tie?'TIE GAME':'GOOD GAME'}</h2>
       <div class="final">${T().name} ${G.home} – ${G.away} ${O().name}</div>
       <div class="statrow"><div class="stat glass"><b>${G.right}/${G.total}</b>problems right</div><div class="stat glass"><b>${pct}%</b>accuracy</div>${G.pclock?`<div class="stat glass"><b>${G.bursts}</b>bursts</div>`:''}<div class="stat glass"><b>${me().record.w}–${me().record.l}${me().record.t?`–${me().record.t}`:''}</b>record</div></div>
+      ${endStars()}
       ${chips.length?`<div class="practice glass">Coach's practice list<div class="pchips">${chips.map(m=>`<span class="pchip">${m}</span>`).join('')}</div></div>`:`<div class="practice glass">No missed facts this game!</div>`}
-      <div class="extras"><button class="cta" id="again">PLAY AGAIN</button></div>
-    </div>`, ()=>{ $('#again').onclick=startScreen; });
+      <div class="extras">${starButton()}<button class="cta" id="again">PLAY AGAIN</button></div>
+    </div>`, ()=>{ $('#again').onclick=startScreen; $('#prizes').onclick=openPrizes; });
 }

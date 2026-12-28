@@ -24,6 +24,9 @@ function migrateSave(){
   if(v<4){   // v4: Coach's Corner stats (filled in by fixPlayer). Music was easy to switch off by accident
     saved.music=true;   // (first tap on a silent title screen turned it off), so turn it back on once.
   }
+  if(v<6){   // v6: stars and prizes. Games already played count: one star each, up to one prize's worth
+    for(const p of saved.players||[]) if(p&&p.stars===undefined){ const rc=p.record||{}; p.stars=Math.min(PRIZE_COST,(rc.w|0)+(rc.l|0)+(rc.t|0)); }
+  }
   // v5: players get `focus` (practice facts in games) — default filled in by fixPlayer
   if(!Array.isArray(saved.players)||!saved.players.length) saved.players=[newPlayer('Player 1')];
   saved.players.forEach(fixPlayer);
@@ -48,6 +51,9 @@ function fixPlayer(p){
   if(!Array.isArray(p.games)) p.games=[];
   if(!Array.isArray(p.ladderLog)) p.ladderLog=[];
   if(typeof p.focus!=='boolean') p.focus=true;
+  p.owned=Array.isArray(p.owned)?[...new Set(p.owned)].filter(id=>ITEM[id]):[];
+  p.stars=Math.max(PRIZE_COST*p.owned.length,p.stars|0);
+  const gr=typeof p.gear==='object'&&p.gear||{}; p.gear={}; for(const k of KINDS) p.gear[k]=p.owned.includes(gr[k])&&ITEM[gr[k]].kind===k?gr[k]:null;
   return p;
 }
 
@@ -100,42 +106,52 @@ function playersModal(mode='pick'){
 }
 
 /* =========================================================
-   BACKUP CODE ("game password") — 16 characters, e.g. 7K2Q-M9XD-4TPB-H8RA.
-   Holds one player's grade, ladder step, teams, opponent, answer mode and W-L-T record.
+   BACKUP CODE ("game password") — 20 characters, e.g. 7K2Q-M9XD-4TPB-H8RA-X3W9.
+   Holds one player's grade, ladder step, teams, opponent, answer mode, W-L-T record, prizes and stars.
+   Format 1 codes (16 characters, before prizes) still work.
    Not included: name (typed when adding a player) and per-fact stats (too big).
-   Bits: 64 data bits (scrambled so codes look random and can't be hand-edited) + 16-bit checksum,
+   Bits: 84 data bits (scrambled so codes look random and can't be hand-edited) + 16-bit checksum,
    written in Crockford base-32 (no I, L, O, U; typing O/I/L is read as 0/1/1).
    ========================================================= */
 /* APPEND ONLY — a code stores positions in these lists. Never reorder or remove entries,
    or every code already written down will decode to the wrong step/team. */
 const CODE_STEP_IDS=['add5','add10','addsub10','add20','addsub20','tens','add2d1d','mul2510','regroup','add2d','sub2d','mul25div','muldiv25','mul69','muldivall','addsub3d','multens','mul2d1d','mul3d1d','divrem','div2d1d'];
 const CODE_TEAMS=['ARI','ATL','BAL','BUF','CAR','CHI','CIN','CLE','DAL','DEN','DET','GB','HOU','IND','JAX','KC','LV','LAC','LAR','MIA','MIN','NE','NO','NYG','NYJ','PHI','PIT','SF','SEA','TB','TEN','WAS'];
-const CODE_FORMAT=1;
-/* field: [name, bits]. Total must stay 64; take new fields out of `spare`. */
-const CODE_FIELDS=[['fmt',3],['grade',3],['step',6],['home',6],['away',6],['opp',2],['ans',2],['w',10],['l',10],['t',7],['spare',9]];
+const CODE_ITEMS=['scuba','dunk','spike','backflip','dance','rocket','fireworks','fireball','rainbow','goldhelm','capes','bighead'];   // append only, room for 24
+const CODE_FORMAT=2;
+/* field: [name, bits] per format. Never change an old format. Data bits + 16 must be a multiple of 5 (one letter = 5 bits). */
+const CODE_BASE=[['fmt',3],['grade',3],['step',6],['home',6],['away',6],['opp',2],['ans',2],['w',10],['l',10],['t',7]];
+const CODE_FIELDS={1:[...CODE_BASE,['spare',9]], 2:[...CODE_BASE,['itemsA',12],['itemsB',12],['bank',3],['spare',2]]};
+const codeBits=f=>CODE_FIELDS[f].reduce((a,[,n])=>a+n,0);
 const B32='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 function crc16(bits){ let c=0xFFFF; for(const b of bits){ const top=((c>>15)&1)^b; c=(c<<1)&0xFFFF; if(top) c^=0x1021; } return c; }
 function keystream(seed,n){ let x=(seed*2654435761+0x9E3779B9)>>>0, out=[]; for(let i=0;i<n;i++){ x^=x<<13; x>>>=0; x^=x>>>17; x^=x<<5; x>>>=0; out.push(x&1); } return out; }
 const toBits=(v,n)=>Array.from({length:n},(_,i)=>(v>>(n-1-i))&1);
 const fromBits=b=>b.reduce((a,x)=>a*2+x,0);
 function backupCode(p=me()){
+  const has=at=>Array.from({length:12},(_,i)=>p.owned.includes(CODE_ITEMS[at+i])?1<<i:0).reduce((a,b)=>a|b,0);
   const val={fmt:CODE_FORMAT, grade:p.grade, step:Math.max(0,CODE_STEP_IDS.indexOf(p.stepId)), home:Math.max(0,CODE_TEAMS.indexOf(p.homeT)), away:Math.max(0,CODE_TEAMS.indexOf(p.awayT)),
-    opp:Math.max(0,OPPS.indexOf(p.opp)), ans:Math.max(0,AMODES.indexOf(p.ansMode)), w:Math.min(1023,p.record.w), l:Math.min(1023,p.record.l), t:Math.min(127,p.record.t), spare:0};
-  const data=CODE_FIELDS.flatMap(([k,n])=>toBits(val[k],n));
-  const sum=crc16(data), ks=keystream(sum,64), bits=[...data.map((b,i)=>b^ks[i]),...toBits(sum,16)];
-  let s=''; for(let i=0;i<80;i+=5) s+=B32[fromBits(bits.slice(i,i+5))];
+    opp:Math.max(0,OPPS.indexOf(p.opp)), ans:Math.max(0,AMODES.indexOf(p.ansMode)), w:Math.min(1023,p.record.w), l:Math.min(1023,p.record.l), t:Math.min(127,p.record.t), spare:0,
+    itemsA:has(0), itemsB:has(12), bank:Math.min(7,bankOf(p))};
+  const data=CODE_FIELDS[CODE_FORMAT].flatMap(([k,n])=>toBits(val[k],n));
+  const sum=crc16(data), ks=keystream(sum,data.length), bits=[...data.map((b,i)=>b^ks[i]),...toBits(sum,16)];
+  let s=''; for(let i=0;i<bits.length;i+=5) s+=B32[fromBits(bits.slice(i,i+5))];
   return s.match(/.{4}/g).join('-');
 }
 /* returns the decoded progress, or null if the code is mistyped */
 function readCode(str){
   const s=String(str).toUpperCase().replace(/[\s-]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1');
-  if(s.length!==16||[...s].some(c=>!B32.includes(c))) return null;
+  const fmt=[1,2].find(f=>(codeBits(f)+16)/5===s.length);
+  if(!fmt||[...s].some(c=>!B32.includes(c))) return null;
   const bits=[...s].flatMap(c=>toBits(B32.indexOf(c),5));
-  const sum=fromBits(bits.slice(64)), ks=keystream(sum,64), data=bits.slice(0,64).map((b,i)=>b^ks[i]);
+  const n0=codeBits(fmt), sum=fromBits(bits.slice(n0)), ks=keystream(sum,n0), data=bits.slice(0,n0).map((b,i)=>b^ks[i]);
   if(crc16(data)!==sum) return null;
-  const val={}; let at=0; for(const [k,n] of CODE_FIELDS){ val[k]=fromBits(data.slice(at,at+n)); at+=n; }
-  if(val.fmt!==CODE_FORMAT||val.grade>=GRADES.length||!CODE_STEP_IDS[val.step]||!(CODE_STEP_IDS[val.step] in SI)||!CODE_TEAMS[val.home]||!CODE_TEAMS[val.away]||val.opp>2||val.ans>2) return null;
-  return {grade:val.grade, stepId:CODE_STEP_IDS[val.step], homeT:CODE_TEAMS[val.home], awayT:CODE_TEAMS[val.away], opp:OPPS[val.opp], ansMode:AMODES[val.ans], record:{w:val.w,l:val.l,t:val.t}};
+  const val={}; let at=0; for(const [k,n] of CODE_FIELDS[fmt]){ val[k]=fromBits(data.slice(at,at+n)); at+=n; }
+  if(val.fmt!==fmt||val.grade>=GRADES.length||!CODE_STEP_IDS[val.step]||!(CODE_STEP_IDS[val.step] in SI)||!CODE_TEAMS[val.home]||!CODE_TEAMS[val.away]||val.opp>2||val.ans>2) return null;
+  let prizes={};   // format 1 knows nothing about prizes: leave the player's own alone
+  if(fmt>=2){ const owned=CODE_ITEMS.filter((id,i)=>((i<12?val.itemsA:val.itemsB)>>(i%12))&1), first=k=>owned.find(id=>ITEM[id].kind===k)||null;
+    prizes={owned, stars:owned.length*PRIZE_COST+val.bank, gear:{cele:first('cele'),ball:first('ball'),team:first('team')}}; }
+  return {...prizes, grade:val.grade, stepId:CODE_STEP_IDS[val.step], homeT:CODE_TEAMS[val.home], awayT:CODE_TEAMS[val.away], opp:OPPS[val.opp], ansMode:AMODES[val.ans], record:{w:val.w,l:val.l,t:val.t}};
 }
 function restoreCode(p,data){ Object.assign(p,data,{win:[]}); fixPlayer(p); store.set(saved); }
 
@@ -145,18 +161,18 @@ function backupHTML(){
   return `<div class="setrow"><span class="label">${esc(p.name)}'s backup code</span>
       <div class="bcode" id="bcode">${backupCode(p)}</div>
       <div class="extras" style="margin-top:6px"><button class="ghost" id="bcopy">Copy</button><button class="ghost" id="bopen">Enter a code</button></div>
-      <div class="note">Write it down. It brings back ${esc(p.name)}'s grade, math step, teams and record on any device. Copy a fresh one now and then — it changes as the record changes.</div>
+      <div class="note">Write it down. It brings back ${esc(p.name)}'s grade, math step, teams, record and prizes on any device. Copy a fresh one now and then — it changes after every game.</div>
       <div id="brestore"></div></div>`;
 }
 function bindBackup(){
   $('#bcopy').onclick=()=>{ const c=$('#bcode').textContent; const done=()=>{ $('#bcopy').textContent='Copied!'; setTimeout(()=>{ const b=$('#bcopy'); if(b) b.textContent='Copy'; },1500); };
     try{ navigator.clipboard.writeText(c).then(done,()=>{}); }catch(e){} };
-  $('#bopen').onclick=()=>{ $('#brestore').innerHTML=`<input class="pname code" id="bin" maxlength="19" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX">
+  $('#bopen').onclick=()=>{ $('#brestore').innerHTML=`<input class="pname code" id="bin" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX">
       <div class="extras" style="margin-top:6px"><button class="cta small" id="bcheck">Check code</button></div><div id="bmsg"></div>`;
     $('#bin').focus();
     $('#bcheck').onclick=()=>{ const d=readCode($('#bin').value), p=me();
       if(!d){ $('#bmsg').innerHTML=`<div class="note bad">That code doesn't work. Check each letter and try again.</div>`; return; }
-      $('#bmsg').innerHTML=`<div class="note">This code has: <b>${gradeName(d.grade)}</b>, math step <b>${SI[d.stepId]+1}</b> (${STEPS[SI[d.stepId]].tag}), ${TEAMS[d.homeT].name}, record <b>${d.record.w}–${d.record.l}${d.record.t?'–'+d.record.t:''}</b>.<br>Put it on <b>${esc(p.name)}</b>? This replaces ${esc(p.name)}'s current progress.</div>
+      $('#bmsg').innerHTML=`<div class="note">This code has: <b>${gradeName(d.grade)}</b>, math step <b>${SI[d.stepId]+1}</b> (${STEPS[SI[d.stepId]].tag}), ${TEAMS[d.homeT].name}, record <b>${d.record.w}–${d.record.l}${d.record.t?'–'+d.record.t:''}</b>${d.owned?`, <b>${d.owned.length}</b> prize${d.owned.length===1?'':'s'}`:''}.<br>Put it on <b>${esc(p.name)}</b>? This replaces ${esc(p.name)}'s current progress.</div>
         <div class="extras" style="margin-top:6px"><button class="ghost" id="bno">Cancel</button><button class="cta small" id="byes">Use this code</button></div>`;
       $('#bno').onclick=()=>{ $('#brestore').innerHTML=''; };
       $('#byes').onclick=()=>{ restoreCode(p,d); startScreen(); };

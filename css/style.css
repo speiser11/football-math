@@ -240,3 +240,24 @@ details.parents{margin:16px auto 0; max-width:420px} details.parents summary{cur
 .dprog{display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:4px}
 .dprog i{height:26px; border-radius:6px; background:rgba(255,255,255,.08); display:flex; align-items:center; justify-content:center; font-style:normal; font-size:14px}
 .dprog i.ok{background:rgba(10,172,35,.35)} .dprog i.no{background:rgba(220,60,61,.35)}
+
+/* ---------- stars + prizes ---------- */
+.starbtn{display:flex; align-items:center; gap:10px; min-height:48px; padding:6px 18px; border-radius:30px; background:var(--glass); border:1px solid var(--line); font-family:'Saira Condensed'; font-size:20px}
+.starbtn b{font-weight:900}
+.starbtn.ready{background:var(--gold); color:#111; border-color:var(--gold); font-size:24px; box-shadow:0 0 30px rgba(255,210,63,.45); animation:prizepulse 1.1s ease-in-out infinite alternate}
+@keyframes prizepulse{to{box-shadow:0 0 46px rgba(255,210,63,.95)}}
+@media (prefers-reduced-motion:reduce){ .starbtn.ready{animation:none} }
+.stars{display:inline-flex; gap:3px; font-size:28px; line-height:1} .stars i{font-style:normal; color:rgba(255,255,255,.2)} .stars i.on{color:var(--gold); text-shadow:0 0 12px rgba(255,210,63,.6)}
+.earned{display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 16px} .earned .stars{font-size:40px}
+.echips{display:flex; flex-wrap:wrap; justify-content:center; gap:6px 14px; font-family:'Saira Condensed'; font-weight:800; font-size:18px}
+.pz{display:flex; flex-direction:column; align-items:center; gap:2px; padding:8px 8px 10px; border-radius:16px; background:rgba(255,255,255,.06); border:3px solid var(--line); color:var(--ink)}
+.pz canvas{width:100%; aspect-ratio:4/3; border-radius:10px; display:block; margin-bottom:4px}
+.pz b{font-family:'Saira Condensed'; font-weight:900; font-size:20px; line-height:1.1} .pz small{font-size:12px; font-weight:600; color:var(--mute)}
+.pz.on{border-color:var(--gold); box-shadow:0 0 0 3px rgba(255,210,63,.2)} .pz.on small{color:var(--gold)}
+.pz.lock{cursor:default} .pz.lock canvas{opacity:.4}
+.pz3{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; width:100%; max-width:760px; margin-bottom:16px}
+.pzgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px; width:100%; max-width:760px}
+.pzl{width:100%; max-width:760px; margin:16px 0 6px} .pznote{max-width:440px; text-align:center; margin:6px auto 0}
+.pz.big{width:min(420px,100%); margin-bottom:16px} .pz.big b{font-size:32px}
+.modal.prize .ghost{margin-top:10px} .modal.prize .cta:disabled{opacity:.4; box-shadow:none}
+@media (max-width:560px){ .pz3{grid-template-columns:1fr; max-width:270px} .pz3 .pz canvas{aspect-ratio:2/1} }

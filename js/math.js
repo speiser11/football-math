@@ -87,8 +87,9 @@ function adaptRecord(ok){
 /* treat 3×4 and 4×3 (or 2+5 and 5+2) as the same fact */
 const norm=k=>{ if(!k) return ''; const m=k.match(/^(\d+)([+x])(\d+)$/); return m?[+m[1],+m[3]].sort((a,b)=>a-b).join(m[2]):k; };
 /* PRACTICE FACTS — the kid's trouble facts (Coach's Corner "Practice these", the drill, and focus mode in games) */
+const isTrouble=f=>!!f&&f[1]>0&&f[0]+f[1]>=2&&f[0]/(f[0]+f[1])<.8;
 function troubleFacts(p=me(),n=10){   // most-missed first; 2+ tries and under 80% right
-  return Object.entries(p.facts).filter(([k,f])=>f[1]>0&&f[0]+f[1]>=2&&f[0]/(f[0]+f[1])<.8)
+  return Object.entries(p.facts).filter(([k,f])=>isTrouble(f))
     .sort((a,b)=>b[1][1]-a[1][1]||a[1][0]-b[1][0]).slice(0,n).map(([k])=>k);
 }
 function factProblem(k){   // "6x7" | "5+8" | "13-5" | "42/6" → a problem object like the generators make

@@ -33,6 +33,7 @@ function startScreen(){
     <h1 class="title">FOOTBALL<span>MATH</span></h1>
     <p class="tagline">Solve it to run the play. Bigger plays, harder math.</p>
     <button class="who" id="who">${helmetSVG(h,30)}<span class="wn">${esc(me().name)}</span><span class="ws">${saved.players.length>1?'Switch player':'Add a player'}</span></button>
+    ${starButton()}
     <div class="matchup">
       <button class="tcard" id="pickH"><span class="label">Your team</span>${helmetSVG(h,84)}<span class="nm">${h.name}</span><span class="chg">Change team</span></button>
       <div class="vs">VS</div>
@@ -68,7 +69,7 @@ function startScreen(){
   document.addEventListener('pointerdown',()=>setTimeout(()=>{ if($('#tsnd')) tsnd(); },120),{once:true});   // first tap anywhere starts the theme (unlockAudio): update the label
   bindSeg('sndset','sound',0); const sndSeg=$('#sndset').onclick; $('#sndset').onclick=e=>{ sndSeg(e); syncMusic(); };   // update the setting first, then start/stop the theme
   tsnd();
-  bindBackup(); $('#who').onclick=()=>playersModal(); $('#coach').onclick=()=>coachCorner();
+  bindBackup(); $('#who').onclick=()=>playersModal(); $('#prizes').onclick=openPrizes; $('#coach').onclick=()=>coachCorner();
   $('#pickH').onclick=()=>teamPicker('homeT'); $('#pickA').onclick=()=>teamPicker('awayT');
   $('#kick').onclick=()=>{ musicStop(); ac(); unlockAudio(); newGame(); gameScreen(); horn(); roar(1.1,2.6); setTimeout(whistle,1200); setTimeout(()=>crowdBed(true),1500); setTimeout(()=>startDrive(25),900); };
 }

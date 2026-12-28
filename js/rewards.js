@@ -211,7 +211,7 @@ function prizeBox(){
   m.onclick=e=>{ const b=e.target.closest('button'); if(!b) return;
     if(b.dataset.id){ sel=b.dataset.id; m.querySelectorAll('.pz').forEach(x=>x.classList.toggle('on',x===b)); const t=m.querySelector('#ptake'); t.disabled=false; t.textContent='I want this one!'; tone(760,.05,'square',.035); }
     else if(b.id==='plater'){ m.remove(); }
-    else if(b.id==='ptake'&&sel){ p.owned.push(sel); p.gear[ITEM[sel].kind]=sel; store.set(saved); fanfare(); confetti();
+    else if(b.id==='ptake'&&sel){ p.owned.push(sel); p.gear[ITEM[sel].kind]=sel; store.set(saved); familySync(); fanfare(); confetti();
       m.innerHTML=`<h2>YOU GOT IT!</h2><div class="pz big on"><canvas data-item="${sel}"></canvas><b>${ITEM[sel].name}</b><small>${ITEM[sel].kind==='cele'?'Score a touchdown to see it':'See it in your next game'}</small></div><button class="cta small" id="pdone">Yes!</button>`;
       refreshStars(); }
     else if(b.id==='pdone'){ m.remove(); } };

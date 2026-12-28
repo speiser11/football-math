@@ -267,3 +267,9 @@ details.parents{margin:16px auto 0; max-width:420px} details.parents summary{cur
 .newgame{font-size:22px; padding:12px 30px}
 .saveok{color:#7fe3a0; font-size:14px; font-weight:600} .savebad{color:#ffd0c8; background:rgba(224,83,58,.18); border:1px solid var(--red); border-radius:12px; padding:10px 14px; font-weight:700; max-width:420px}
 .mtext{text-align:center; max-width:460px; margin:0 auto 14px; line-height:1.5; font-size:17px}
+
+/* ---------- family saving + board ---------- */
+.mtext.small{font-size:14px; color:var(--mute)}
+.twin{max-width:420px; margin:0 auto 14px; text-align:center} .twin .seg{margin-top:8px}
+.fboard{display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin:0 0 16px; max-width:720px}
+.fkid{width:158px; padding:14px 10px; text-align:center} .fkid .fn{font-family:'Saira Condensed'; font-weight:900; font-size:24px; margin-top:4px} .fkid .fs{font-size:17px; margin-top:3px} .fkid .note{margin-top:6px}

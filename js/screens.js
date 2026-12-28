@@ -45,7 +45,8 @@ function startScreen(){
       <div class="note ladder" id="ladder">${ladderText()}</div></div>
     <div class="opt"><span class="label">Opponent</span>${segHTML('opp',[{v:'easy',l:'Easy',s:'scores rarely'},{v:'normal',l:'Normal',s:'close games'},{v:'tough',l:'Tough',s:'you need stops'}],me().opp)}</div>
     <button class="${me().game?'ghost newgame':'cta'}" id="kick">${me().game?'New game':'KICKOFF'}</button>
-    ${saveStatus()}
+    <div id="saveline">${saveStatus()}</div>
+    ${saved.players.length>1?'<button class="ghost" id="famboard">🏈 Our family</button>':''}
     <button class="ghost coachbtn" id="coach">📋 Coach's Corner</button>
     <details class="settings glass"><summary>Settings</summary>
       <div class="setrow"><span class="label">Quarter length</span>${segHTML('qlen',[{v:120,l:'2 min',s:'quick'},{v:180,l:'3 min',s:'regular'},{v:300,l:'5 min',s:'long'}],saved.qLen)}</div>
@@ -55,6 +56,7 @@ function startScreen(){
       <div class="setrow"><span class="label">Answers</span>${segHTML('am',[{v:'auto',l:'Auto',s:'tap for K–1st'},{v:'tap',l:'Tap',s:'4 big buttons'},{v:'type',l:'Type',s:'number pad'}],me().ansMode)}</div>
       <div class="setrow"><span class="label">Math ladder</span><button class="ghost" id="ladreset">Restart at ${gradeName(me().grade)} start</button>
         <div class="note">The math moves up a step after 9 of 10 right, and down a step after 4 misses. Progress is saved on this device.</div></div>
+      ${familyHTML()}
       ${backupHTML()}
     </details>
     <div class="record">${esc(me().name)}'s record: ${rec.w}–${rec.l}${rec.t?`–${rec.t}`:''}</div>
@@ -74,7 +76,7 @@ function startScreen(){
   tsnd();
   bindBackup(); $('#who').onclick=()=>playersModal(); $('#prizes').onclick=openPrizes; $('#wx').onclick=weatherModal; $('#coach').onclick=()=>coachCorner();
   $('#pickH').onclick=()=>teamPicker('homeT'); $('#pickA').onclick=()=>teamPicker('awayT');
-  if($('#keep')) $('#keep').onclick=resumeGame; bindSaveStatus();
+  if($('#keep')) $('#keep').onclick=resumeGame; bindSaveStatus(); bindFamily(); if(Date.now()-FAM.last>5000) familySync();
   $('#kick').onclick=()=>startOver(()=>{ musicStop(); ac(); unlockAudio(); newGame(); gameScreen(); horn(); roar(1.1,2.6); setTimeout(whistle,1200); setTimeout(()=>crowdBed(true),1500); const id=GAME; setTimeout(()=>{ if(id===GAME) startDrive(25); },900); });
 }
 function teamPicker(key){

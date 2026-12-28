@@ -48,13 +48,16 @@ function saveStatus(){
   const p=me();
   if(!store.ok) return `<div class="savebad">⚠️ This browser is not saving. Progress will be gone when it closes. (A private window can cause this.)</div>`;
   if(saved.players.length===1&&blankPlayer(p)) return `<button class="ghost" id="hadsave">Played before? Bring back a backup</button>`;
+  if(famOn()) return `<div class="saveok">${FAM.state==='wait'?'✓ Saved on this device. It goes online when the internet is back.':saved.family.at?`✓ Saved online for the family · ${whenText(saved.family.at)}`:'Saving online…'}</div>`;
   return `<div class="saveok">✓ ${esc(p.name)}'s progress is saved here${p.played?` · last played ${whenText(p.played)}`:''}</div>
-    ${gamesDone(p)-p.backedUp>=BACKUP_EVERY?`<button class="ghost" id="nudge">📌 Grown-ups: back up ${esc(p.name)}'s progress</button>`:''}`;
+    ${gamesDone(p)-p.backedUp>=BACKUP_EVERY?`<button class="ghost" id="nudge">📌 Grown-ups: ${FAMILY_URL?'keep progress safe online':`back up ${esc(p.name)}'s progress`}</button>`:''}`;
 }
 function bindSaveStatus(){
   const open=()=>{ const d=$('.settings'); d.open=true; $('#bcode').scrollIntoView({block:'center'}); };
-  if($('#nudge')) $('#nudge').onclick=open;
-  if($('#hadsave')) $('#hadsave').onclick=()=>{ open(); $('#bopen').click(); };
+  if($('#nudge')) $('#nudge').onclick=FAMILY_URL?familyIntro:open;
+  if($('#hadsave')) $('#hadsave').onclick=()=>{ const code=()=>{ open(); $('#bopen').click(); }; if(!FAMILY_URL) return code();
+    const m=famModal(`<h2>WELCOME BACK</h2><p class="mtext">What do you have?</p><div class="extras"><button class="cta small" id="hfam">Family code</button><button class="cta small" id="hbak">Backup code</button><button class="ghost" id="fno">Close</button></div>`);
+    m.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; m.remove(); if(b.id==='hfam') enterFamily(); else if(b.id==='hbak') code(); }; };
 }
 
 /* =========================================================
@@ -93,7 +96,7 @@ async function openGame(){
   if(newer&&!(newer.players||[]).every(p=>blankPlayer(fixPlayer(p)))){   // a blank copy never replaces a real save
     newer.savedAt=Math.max(newer.savedAt,saved.savedAt||0); useSave(newer); }   // loading already stamped the old/blank save with the current time; this one must win
   store.mirrorOn();
-  startScreen(); checkRestoreLink();
+  startScreen(); checkRestoreLink(); checkFamilyLink();
 }
 /* This page may have been sitting in the background while the game was played in another tab or from the home screen icon.
    Take the newer save instead of writing over it. */

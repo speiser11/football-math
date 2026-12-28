@@ -27,6 +27,7 @@ function migrateSave(){
   if(v<6){   // v6: stars and prizes. Games already played count: one star each, up to one prize's worth
     for(const p of saved.players||[]) if(p&&p.stars===undefined){ const rc=p.record||{}; p.stars=Math.min(PRIZE_COST,(rc.w|0)+(rc.l|0)+(rc.t|0)); }
   }
+  // v9: players get a permanent `id` (family.js matches kids across devices by it) — filled in by fixPlayer
   // v8: players get `game`, `played`, `backedUp` — defaults filled in by fixPlayer
   // v7: players get `weather` — default filled in by fixPlayer
   // v5: players get `focus` (practice facts in games) — default filled in by fixPlayer
@@ -71,7 +72,7 @@ const cleanName=s=>String(s||'').replace(/[<>&"']/g,'').replace(/\s+/g,' ').trim
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function switchPlayer(i){ saved.cur=i; store.set(saved); startScreen(); }
 function addPlayer(name){ saved.players.push(fixPlayer(newPlayer(cleanName(name)||`Player ${saved.players.length+1}`))); switchPlayer(saved.players.length-1); }
-function removePlayer(i){ saved.players.splice(i,1); if(!saved.players.length) saved.players.push(fixPlayer(newPlayer('Player 1'))); saved.cur=Math.min(saved.cur>i?saved.cur-1:saved.cur,saved.players.length-1); store.set(saved); }
+function removePlayer(i){ if(saved.family) (saved.family.gone=saved.family.gone||[]).push(saved.players[i].id); saved.players.splice(i,1); if(!saved.players.length) saved.players.push(fixPlayer(newPlayer('Player 1'))); saved.cur=Math.min(saved.cur>i?saved.cur-1:saved.cur,saved.players.length-1); store.set(saved); }
 const playerLine=p=>`${gradeName(p.grade)} · step ${(SI[p.stepId]??0)+1}`;
 
 /* "Who's playing?" — big buttons for kids; rename/remove/add tucked under "Parents" */
@@ -82,10 +83,10 @@ function playersModal(mode='pick'){
   const body= mode==='add'||mode.startsWith('rename:') ? (()=>{ const i=mode==='add'?-1:+mode.split(':')[1];
       return `<h2>${i<0?'New player':'Rename player'}</h2>
         <input class="pname" id="pname" maxlength="12" autocomplete="off" placeholder="First name or nickname" value="${i<0?'':esc(P[i].name)}">
-        <div class="note" style="margin:8px auto 0">Only saved on this device.</div>
+        ${famOn()?'':'<div class="note" style="margin:8px auto 0">Only saved on this device.</div>'}
         <div class="extras"><button class="ghost" id="pcancel">Cancel</button><button class="cta small" id="psave" data-i="${i}">${i<0?'Add':'Save'}</button></div>`; })()
     : mode.startsWith('remove:') ? (()=>{ const i=+mode.split(':')[1];
-      return `<h2>Remove ${esc(P[i].name)}?</h2><div class="note" style="margin:0 auto">This deletes ${esc(P[i].name)}'s progress on this device. Write down the backup code first (Settings) if you might want it back.</div>
+      return `<h2>Remove ${esc(P[i].name)}?</h2><div class="note" style="margin:0 auto">This deletes ${esc(P[i].name)}'s progress ${famOn()?'on all of your family\'s devices':'on this device'}. Write down the backup code first (Settings) if you might want it back.</div>
         <div class="extras"><button class="ghost" id="pcancel">Keep</button><button class="cta small danger" id="prm" data-i="${i}">Remove</button></div>`; })()
     : `<h2>Who's playing?</h2>
       <div class="pgrid">${P.map((p,i)=>`<button class="pbtn ${i===saved.cur?'on':''}" data-i="${i}">${helmetSVG(TEAMS[p.homeT],54)}<span class="pn">${esc(p.name)}</span><span class="ps">${playerLine(p)}</span></button>`).join('')}

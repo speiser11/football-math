@@ -368,7 +368,7 @@ function endGame(){
   if(win) me().record.w++; else if(tie) me().record.t++; else me().record.l++;
   const gl=me().games; gl.push({d:Date.now(), opp:G.awayT, us:G.home, them:G.away, right:G.right, total:G.total, from:G.startStep, to:me().stepId}); while(gl.length>30) gl.shift();
   earnStar('Finished the game'); if(win) earnStar('Won the game');
-  store.set(saved);
+  store.set(saved); familySync();
   if(!win&&!tie) setTimeout(loseJingle,300);
   if(win){ roar(1.5,4.5); horn(); setTimeout(winJingle,600); confetti(); setTimeout(confetti,900); G.cheerUntil=performance.now()+5000; }
   const pct=G.total?Math.round(G.right/G.total*100):0;

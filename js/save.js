@@ -47,7 +47,7 @@ function whenText(t){ const d=new Date(t), days=Math.round((new Date().setHours(
 function saveStatus(){
   const p=me();
   if(!store.ok) return `<div class="savebad">⚠️ This browser is not saving. Progress will be gone when it closes. (A private window can cause this.)</div>`;
-  if(saved.players.length===1&&blankPlayer(p)) return `<button class="ghost" id="hadsave">Played before? Bring back a backup</button>`;
+  if(saved.players.length===1&&blankPlayer(p)) return `<button class="ghost" id="hadsave">Played before? Bring it back</button>`;
   if(famOn()) return `<div class="saveok">${FAM.state==='wait'?'✓ Saved on this device. It goes online when the internet is back.':saved.family.at?`✓ Saved online for the family · ${whenText(saved.family.at)}`:'Saving online…'}</div>`;
   return `<div class="saveok">✓ ${esc(p.name)}'s progress is saved here${p.played?` · last played ${whenText(p.played)}`:''}</div>
     ${gamesDone(p)-p.backedUp>=BACKUP_EVERY?`<button class="ghost" id="nudge">📌 Grown-ups: ${FAMILY_URL?'keep progress safe online':`back up ${esc(p.name)}'s progress`}</button>`:''}`;

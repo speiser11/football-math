@@ -105,6 +105,7 @@ function jerseyNum(a){
 /* slow device? If frames keep taking too long, draw at a lower resolution, then with less weather */
 let RES=2, FEW=false, SLOW={t:0,ms:16,n:0};
 function watchSpeed(now){ const d=now-SLOW.t; SLOW.t=now; if(d>250) return; SLOW.ms=SLOW.ms*.95+d*.05; if(SLOW.ms>30){ if(++SLOW.n>90){ SLOW.n=0; SLOW.ms=16; if(RES>1) RES=RES>1.5?1.5:1; else FEW=true; } } else SLOW.n=0; }
+const POST_W=5;   // half the width of the goal posts in yards (real ones are 3.1; wider reads better on a small screen)
 const TURF={night:['#226b2e','#1d5f28'],roof:['#2b7a37','#256d30'],day:['#3c9a45','#338c3c'],sunset:['#4a7f35','#41732e'],snow:['#e8eff4','#dde7ee'],rain:['#1d5330','#194a2a']};
 const FONT=(w,px)=>`${w} ${px}px 'Saira Condensed', sans-serif`;
 function draw(cv,now){
@@ -155,8 +156,12 @@ function draw(cv,now){
     mark(10+G.pos,'#3fa9f5'); if(100-G.pos>G.toGo) mark(10+G.pos+G.toGo,'#ffd23f'); }
   // pylons + goal posts
   for(const x of [0,10,110,120]) for(const y of [0,FW]){ const s=S(y); ctx.fillStyle='#ff6a13'; ctx.fillRect(X(x,y)-.14*s,Y(y)-.8*s,.28*s,.8*s); }
-  for(const gx of [0,120]){ const px=X(gx,MIDY); if(px<-120||px>W+120) continue; const sc=S(MIDY), base=Y(MIDY), cb=base-3*sc, l=X(gx,MIDY-3.08)-2.4*sc, rt=X(gx,MIDY+3.08)+2.4*sc; ctx.lineCap='round';
-    for(const [w,c] of [[.46,'rgba(0,0,0,.4)'],[.32,'#ffd23f']]){ ctx.strokeStyle=c; ctx.lineWidth=w*sc; ctx.beginPath(); ctx.moveTo(px,base); ctx.lineTo(px,cb); ctx.moveTo(l,cb-6*sc); ctx.lineTo(l,cb); ctx.lineTo(rt,cb); ctx.lineTo(rt,cb-6*sc); ctx.stroke(); } ctx.lineCap='butt'; }
+  // goal posts stand on the end line and face the field: the crossbar runs across it (y), with the stem set back behind.
+  // The near upright is drawn after the ball, so a good kick passes between the two. Both are turned a little toward the camera (k), or they'd look like one pole.
+  const post=(gx,near)=>{ const px=X(gx,MIDY); if(px<-160||px>W+160) return; const o=gx?1:-1, up=(x,y,h)=>[X(x,y),Y(y)-h*S(y)], F=MIDY-POST_W, N=MIDY+POST_W, k=o*2.1, BAR=3.3, TOP=9.6;
+    const path=near?[[up(gx+k,N,BAR),up(gx+k,N,TOP)]]:[[up(gx+o*3.6,MIDY,0),up(gx+o*3.6,MIDY,BAR-1.5),up(gx+o*2.6,MIDY,BAR-.5),up(gx,MIDY,BAR)],[up(gx-k,F,TOP),up(gx-k,F,BAR),up(gx+k,N,BAR)]];
+    ctx.lineCap=ctx.lineJoin='round'; for(const [w,c] of [[.5,'rgba(0,0,0,.45)'],[.32,'#ffd23f']]){ ctx.strokeStyle=c; ctx.lineWidth=w*S(MIDY); ctx.beginPath(); for(const l of path) l.forEach((q,n)=>n?ctx.lineTo(...q):ctx.moveTo(...q)); ctx.stroke(); } ctx.lineCap='butt'; ctx.lineJoin='miter'; };
+  post(0); post(120);
   drawBench(ctx,W,X(BENCH_X,-1.3),Y(-1.3),S(-1.3),now);
   // won prizes: ball trail, and whatever the celebration draws behind the players
   { const id=G.offSide==='home'&&me().gear.ball; TRAIL=TRAIL.filter(q=>now-q.t<TRAIL_MS);
@@ -171,6 +176,7 @@ function draw(cv,now){
   // loose ball
   if(!holder){ const sc=S(b.y), bx=X(b.x,b.y), by=Y(b.y), q=1+b.h*.04; ctx.fillStyle='rgba(0,0,0,.35)'; oval(bx,by,.35*sc,.12*sc);
     ctx.save(); ctx.translate(bx,by-(b.h*.9+(b.fly?0:.15))*sc); ctx.rotate(b.fly?(G.dir>0?-.25:.25)+Math.sin(now/50)*.15:0); ctx.fillStyle='#8b4a1c'; ctx.strokeStyle='#2c1404'; ctx.lineWidth=1.5; oval(0,0,.46*sc*q,.27*sc*q); ctx.stroke(); ctx.strokeStyle='#fff'; ctx.beginPath(); ctx.moveTo(-.16*sc,0); ctx.lineTo(.16*sc,0); ctx.stroke(); ctx.restore(); }
+  post(0,true); post(120,true);
   // turf kicked up by a tackle
   BITS=BITS.filter(q=>now-q.t<900); for(const q of BITS){ const s=(now-q.t)/1000, h=Math.max(0,q.vh*s-9*s*s), u=S(q.y), z=(.1+q.r*.14)*u; ctx.globalAlpha=1-s/.9; ctx.fillStyle=snow?'#fff':wx==='rain'?'#b9d3ea':q.r>.6?'#5a3d20':'#4faa55'; ctx.fillRect(X(q.x+q.vx*s,q.y)-z/2,Y(q.y)-h*u-z/2,z,z); } ctx.globalAlpha=1;
   // words over the play ("SACK!")
@@ -258,9 +264,15 @@ async function animPlay(side,losPos,spec){
   else if(kind==='fg'){
     const H=QB, Kk=RB, hx=H.x;
     K(Kk,.08,Kk.x,Kk.y); K(Kk,.26,hx-d*.6,Y0-.4); K(Kk,.38,hx+d*.8,Y0-.1);
-    const postX=side==='home'?120:0, ly=spec.good?Y0+r(-10,10)/10:Y0+pick([-1,1])*r(5,7), landX=postX+d*2.5;
-    segs=[{t0:0,t1:.06,type:'ground',x:X0,y:Y0},{t0:.06,t1:.16,type:'fly',x0:X0,y0:Y0,x1:hx,y1:Y0,h:.4},{t0:.16,t1:.27,type:'ground',x:hx+d*.3,y:Y0},{t0:.27,t1:.85,type:'fly',x0:hx+d*.3,y0:Y0,x1:landX,y1:ly,h:13},{t0:.85,t1:1,type:'ground',x:landX,y:ly}];
-    E={x:X0,y:Y0,t:.5}; ev=[{t:.06,fn:()=>nz({dur:.05,type:'bandpass',f:900,q:2,v:.2,a:.002})},{t:.27,fn:boot},{t:.8,fn:()=>{ if(spec.good){ if(happy){roar(1.1,2); horn();} else aww(); addFX(postX,MIDY,'GOOD!','text');} else { happy?aww():roar(1,1.6); addFX(postX,MIDY,'NO GOOD','text');} }}];
+    const postX=side==='home'?120:0, x0=hx+d*.3, clang=!spec.good&&Math.random()<.6;
+    segs=[{t0:0,t1:.06,type:'ground',x:X0,y:Y0},{t0:.06,t1:.16,type:'fly',x0:X0,y0:Y0,x1:hx,y1:Y0,h:.4},{t0:.16,t1:.27,type:'ground',x:x0,y:Y0}];
+    // [end of the flight, height there, how high it arcs], then where it comes down. A miss has to look like one from the side: off the post, or short of it.
+    const fly=(x1,y1,z1,h,x2,y2,t1)=>segs.push({t0:.27,t1,type:'fly',x0,y0:Y0,x1,y1,h,z1},{t0:t1,t1:.93,type:'fly',x0:x1,y0:y1,x1:x2,y1:y2,h:0,z0:z1},{t0:.93,t1:1,type:'ground',x:x2,y:y2});
+    if(spec.good){ const x1=postX+d*6, ly=Y0+r(-10,10)/10, u=1-6/Math.abs(x1-x0); fly(x1,ly,4,(8-4*u)/(4*u*(1-u)),x1+d*.8,ly,.85); }   // arc set so it clears the crossbar from any distance
+    else if(clang) fly(postX-d*2.1,MIDY-POST_W,8,8,postX-d*8,MIDY-1,.79);
+    else fly(postX-d*6,Y0+r(-1,2),0,11,postX-d*4.5,Y0+1,.8);
+    E={x:X0,y:Y0,t:.5}; ev=[{t:.06,fn:()=>nz({dur:.05,type:'bandpass',f:900,q:2,v:.2,a:.002})},{t:.27,fn:boot},{t:.8,fn:()=>{ if(spec.good){ if(happy){roar(1.1,2); horn();} else aww(); addFX(postX-d*7,MIDY,'GOOD!','text');} else { happy?aww():roar(1,1.6); addFX(postX-d*14,MIDY,'NO GOOD','text');} }}];
+    if(clang) ev.push({t:.79,fn:()=>hit(.6)});
     dur=Math.max(2600,1800+Math.abs(postX-X0)*30);
     ev.push({t:.02,fn:()=>act(Of('C'),'snap')},{t:.05,fn:()=>act(H,'kneel')},{t:.27-KICK_AT/dur,fn:()=>act(Kk,'kick')});
   }

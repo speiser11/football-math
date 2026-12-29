@@ -1,5 +1,6 @@
 /* Football Math — family.js: optional online saving shared by a family's devices, and the Family board.
-   Off until a grown-up turns it on. No accounts: a random family code is the key. The save is encrypted here before it
+   Off until a grown-up turns it on. No accounts: a random family code is the key, and a family name + password the
+   parent picks can look that code up on a new device. The save is encrypted here before it
    is sent, so the server (server/worker.js) can't read it. Playing never waits for the internet.
    Plain script (no modules): shares globals with the other js/ files. Load order is set in index.html. */
 const SITE='https://footballmath.pages.dev';
@@ -30,15 +31,24 @@ function mergeKid(base,on,here){   // on = online, here = this device
   out.played=Math.max(on.played||0,here.played||0); out.backedUp=Math.max(on.backedUp|0,here.backedUp|0);
   return out;
 }
+/* a kid this device already had when it signs (back) in. How much was already shared isn't known, so nothing is added up:
+   the higher count wins, and settings and the game in progress come from whoever played last. An old save can't undo a newer one. */
+function rejoinKid(on,here){
+  const b=copyOf((here.played||0)>(on.played||0)?on:here), lo=(x,y)=>Math.min(x|0,y|0);
+  for(const k of ['w','l','t']) b.record[k]=lo(on.record[k],here.record[k]); b.stars=lo(on.stars,here.stars);
+  for(const t of ['facts','skills']){ b[t]={}; for(const k of Object.keys(on[t])) if(here[t][k]) b[t][k]=[0,1].map(i=>lo(on[t][k][i],here[t][k][i])); }
+  return mergeKid(b,on,here);
+}
 /* whole family: {kids:[…], gone:[ids of removed kids], seen:[ids of the last saves]} */
 function mergeFamily(base,on,here){
   const gone=[...new Set([...on.gone,...here.gone])], find=(d,id)=>d.kids.find(k=>k.id===id), kids=[];
   for(const id of new Set([...on.kids,...here.kids].map(k=>k.id))){ if(gone.includes(id)) continue;
     const o=find(on,id), h=find(here,id); kids.push(o&&h?mergeKid(find(base,id)||blankKid(id),o,h):o||h); }
-  return {kids,gone,seen:on.seen};
+  return {kids,gone,seen:on.seen,login:mergeLogin(base.login,on.login,here.login)};
 }
 const EMPTY={kids:[],gone:[],seen:[]};
-const localFamily=(f=saved.family||{})=>({kids:saved.players.filter(p=>!blankPlayer(p)||(f.base||EMPTY).kids.some(k=>k.id===p.id)||p.name!=='Player 1').map(famCopy), gone:(f.gone||[]).slice(), seen:[]});
+const mergeLogin=(b,o,h)=>h&&!same(h,b||null)?h:o||h||null;
+const localFamily=(f=saved.family||{})=>({kids:saved.players.filter(p=>!blankPlayer(p)||(f.base||EMPTY).kids.some(k=>k.id===p.id)||p.name!=='Player 1').map(famCopy), gone:(f.gone||[]).slice(), seen:[], login:f.login||null});
 /* put a merged family onto this device, keeping the game being played and whoever is playing now. Returns true if anything changed */
 function applyFamily(doc){
   const cur=me(), before=canon(saved.players.map(famCopy)), old=saved.players;
@@ -48,7 +58,7 @@ function applyFamily(doc){
   list.sort((a,b)=>(old.indexOf(a)+1||99)-(old.indexOf(b)+1||99));
   if(!list.includes(cur)&&!G.quit) list.push(cur);
   saved.players=list.length?list:[cur]; saved.cur=Math.max(0,saved.players.indexOf(cur));
-  saved.family.gone=doc.gone.slice();
+  saved.family.gone=doc.gone.slice(); saved.family.login=doc.login||null;
   return canon(saved.players.map(famCopy))!==before;
 }
 
@@ -60,7 +70,8 @@ const famId=async c=>[...(await hash('football-math id '+c)).slice(0,16)].map(b=
 const famKey=async c=>crypto.subtle.importKey('raw',await hash('football-math key '+c),'AES-GCM',false,['encrypt','decrypt']);
 const b64=u=>{ let s=''; for(const b of u) s+=String.fromCharCode(b); return btoa(s); }, unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function lockUp(code,doc){ const iv=crypto.getRandomValues(new Uint8Array(12)); return b64(iv)+'.'+b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await famKey(code),new TextEncoder().encode(JSON.stringify(doc))))); }
-async function unlock(code,blob){ const [iv,d]=blob.split('.').map(unb64); const x=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},await famKey(code),d))); if(!Array.isArray(x.kids)||!Array.isArray(x.gone)||!Array.isArray(x.seen)) throw new Error('bad save'); x.kids=x.kids.map(k=>famCopy(fixPlayer(k))); return x; }
+async function openBox(code,blob){ const [iv,d]=blob.split('.').map(unb64); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},await famKey(code),d))); }
+async function unlock(code,blob){ const x=await openBox(code,blob); x.login=x.login||null; if(!Array.isArray(x.kids)||!Array.isArray(x.gone)||!Array.isArray(x.seen)) throw new Error('bad save'); x.kids=x.kids.map(k=>famCopy(fixPlayer(k))); return x; }
 const newCode=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>B32[b&31]).join('');   // 80 random bits
 const showCode=c=>c.match(/.{4}/g).join('-');
 const cleanCode=s=>{ const c=String(s).toUpperCase().replace(/[\s-]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1'); return c.length===16&&[...c].every(x=>B32.includes(x))?c:null; };
@@ -89,6 +100,7 @@ async function familySync(){
     const run=async()=>{ for(let i=0;i<5;i++){ const r=await syncOnce(); changed=changed||r.changed; if(r.done) return; } throw new Error('busy'); };
     if(navigator.locks) await navigator.locks.request('fm-family',run); else await run();
     if(FAM.state!=='ok'){ FAM.state='ok'; changed=true; }
+    await keepLogin();
   }catch(e){ if(FAM.state!=='wait'){ FAM.state='wait'; showSaveLine(); } familyDirty(60000); }   // try again in a minute
   FAM.busy=false; FAM.last=Date.now();
   if(changed){ if($('#kick')&&!document.querySelector('.modal')&&!$('.settings').open) startScreen(); else showSaveLine(); }
@@ -125,18 +137,73 @@ const famNote=t=>{ const m=famModal(`<h2>FAMILY SAVING</h2><p class="mtext">${t}
 const OFFLINE='Could not reach the save server. Check the internet and try again. Everything is still saved on this device.';
 function familyIntro(){
   const m=famModal(`<h2>FAMILY SAVING</h2><p class="mtext"><b>For grown-ups.</b> Keeps every kid's record, prizes and math level online, and shares them between your devices. No account or email.</p>
-    <p class="mtext small">What's stored: nicknames, scores, prizes and math results, scrambled on this device first so the save server can't read them. Anyone who has your family link can see and change it. You can delete it any time, and it's deleted if nobody plays for 18 months.</p>
-    <div class="extras"><button class="cta small" id="fnew">Turn on</button><button class="ghost" id="fjoin">We already have a code</button><button class="ghost" id="fno">Not now</button></div>`);
-  m.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; if(b.id==='fno') m.remove(); else if(b.id==='fjoin') enterFamily(); else if(b.id==='fnew'){ b.disabled=true; b.textContent='Saving…'; startFamily(); } };
+    <p class="mtext small">What's stored: nicknames, scores, prizes and math results, scrambled on this device first so the save server can't read them. Anyone who has your family password or link can see and change it. You can delete it any time, and it's deleted if nobody plays for 18 months.</p>
+    <div class="extras"><button class="cta small" id="fnew">Set it up</button><button class="cta small" id="fjoin">Sign in</button><button class="ghost" id="fno">Not now</button></div>`);
+  m.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; if(b.id==='fno') m.remove(); else if(b.id==='fjoin') signIn(); else if(b.id==='fnew') pickLogin(); };
 }
 async function startFamily(){
   const code=newCode(), doc=localFamily();   // everything goes up in one step, so a link never points at an empty family
   try{ const r=await call('PUT',code,{rev:0,blob:await lockUp(code,doc)}); if(r.status!==200) throw 0; }catch(e){ return famNote(OFFLINE); }
-  saved.family={code,base:doc,gone:[],pend:null,at:0}; store.set(saved); await familySync(); familyShare(true);
+  saved.family={code,base:doc,gone:[],pend:null,at:0}; store.set(saved); await familySync(); return true;
+}
+/* =========================================================
+   FAMILY NAME + PASSWORD. Stretched (slowly, so guessing is slow) into a key; under that key the server keeps one tiny
+   scrambled note holding the family code. Signing in = open the note, then join with the code. The server never sees the
+   name or the password, so nobody can reset it, and it can't tell "wrong password" from "no such family".
+   saved.family.login = {name, key} is part of the family save, so every device can show the name and a change reaches all.
+   ========================================================= */
+const plain=s=>String(s).normalize('NFKC').toLowerCase().replace(/[\s'’.,-]/g,'');   // capitals, spaces and punctuation from auto-correct don't matter
+async function loginKey(name,pw){
+  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(plain(pw)),'PBKDF2',false,['deriveBits']);
+  const u=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode('football-math login '+plain(name)),iterations:600000},k,128));
+  return [...u].map(b=>B32[b&31]).join('');
+}
+async function readLogin(key){ const r=await call('GET',key); if(r.status===404&&r.data.error==='none') return null; if(r.status!==200) throw new Error('server '+r.status); return (await openBox(key,r.data.blob)).go; }
+const putLogin=async(key,code)=>call('PUT',key,{rev:0,blob:await lockUp(key,{go:code})});
+/* once a month: the server drops notes nobody has opened for 18 months, so keep ours fresh (and put it back if it's missing) */
+async function keepLogin(){ const f=saved.family, l=f&&f.login; if(!l||Date.now()-(f.kept||0)<30*864e5) return;
+  try{ if(await readLogin(l.key)===null) await putLogin(l.key,f.code); if(saved.family===f){ f.kept=Date.now(); store.set(saved,true); } }catch(e){} }
+function loginForm(title,text,btn,fresh,go,extra=''){
+  const m=famModal(`<h2>${title}</h2><p class="mtext">${text}</p><form class="lform"><label>Family name<input class="pname" id="lname" name="username" maxlength="30" autocomplete="username" autocapitalize="words" spellcheck="false"></label>
+    <label>Password<input class="pname" id="lpw" name="password" type="${fresh?'text':'password'}" maxlength="60" autocomplete="${fresh?'new':'current'}-password" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+    <div class="note" id="lmsg"></div><div class="extras"><button class="cta small" id="lgo" type="submit">${btn}</button>${fresh?'':'<button class="ghost" id="lshow" type="button">Show password</button>'}${extra}<button class="ghost" id="fno" type="button">Cancel</button></div></form>`);
+  const q=s=>m.querySelector(s), say=(t,bad)=>{ q('#lmsg').textContent=t; q('#lmsg').className='note'+(bad?' bad':''); }; q('#lname').focus();
+  q('#fno').onclick=()=>m.remove(); if(q('#lshow')) q('#lshow').onclick=e=>{ const h=q('#lpw').type==='password'; q('#lpw').type=h?'text':'password'; e.target.textContent=h?'Hide password':'Show password'; };
+  if(q('#lcode')) q('#lcode').onclick=enterFamily;
+  q('form').onsubmit=async e=>{ e.preventDefault(); if(q('#lgo').disabled) return; const n=q('#lname').value.trim().replace(/\s+/g,' '), p=q('#lpw').value;
+    if(!plain(n)||!plain(p)) return say('Fill in both boxes.',true);
+    if(fresh&&(plain(p).length<8||plain(p).includes(plain(n))||plain(n).includes(plain(p)))) return say('Use at least 8 letters or numbers, without the family name in it. Three random words work well.',true);
+    q('#lgo').disabled=true; say('One second…');
+    let bad; try{ bad=await go(n,p); }catch(x){ bad=OFFLINE; }
+    if(bad&&m.isConnected){ q('#lgo').disabled=false; say(bad,true); } };
+  return m;
+}
+/* set it (starting the family if there isn't one yet) or change it */
+function pickLogin(){
+  const old=famOn()&&saved.family.login;
+  return loginForm(old?'CHANGE PASSWORD':'FAMILY SIGN-IN',old?'The old name and password will stop working. Devices that are signed in stay signed in.':'Pick a name and password for your family. Type them on any device to get everyone back.',famOn()?'Save':'Turn on',true,async(name,pw)=>{
+    const key=await loginKey(name,pw), there=await readLogin(key);
+    if(there&&!(famOn()&&there===saved.family.code)) return 'Please pick a different password.';
+    if(!famOn()&&!await startFamily()) return;   // it said why
+    const f=saved.family, was=f.login;
+    if(!there){ const r=await putLogin(key,f.code); if(r.status!==200) throw 0; }
+    f.login={name,key}; f.kept=Date.now(); store.set(saved);
+    if(was&&was.key!==key) await call('DELETE',was.key).catch(()=>{});
+    await familySync();
+    const m=famModal(`<h2>ALL SET</h2><p class="mtext">Family name: <b>${esc(name)}</b><br>Password: <b>${esc(pw)}</b></p><p class="mtext">Write these down or take a screenshot. On your other devices, tap <b>Family sign-in</b> on the start screen.</p><p class="mtext small">Nobody can reset a forgotten password, but you can change it in Settings on any device that's signed in.</p><button class="cta small" id="fok">Done</button>`);
+    m.querySelector('#fok').onclick=()=>{ m.remove(); if($('#kick')) startScreen(); };
+  });
+}
+function signIn(){
+  return loginForm('FAMILY SIGN-IN',"Type your family's name and password.",'Sign in',false,async(name,pw)=>{
+    const code=await readLogin(await loginKey(name,pw));
+    if(!code) return 'No family has that name and password. Check both and try again.';
+    if(emptyDevice()) comeHome(code); else joinFamily(code);
+  },'<button class="ghost" id="lcode" type="button">Use a family code</button>');
 }
 /* TABLETS THAT FORGET. Some browsers (Amazon Kids) erase a site's saves when they close. The "home" link, …/#home=CODE,
    is a bookmark for those: on an empty device it brings the family back without asking anything. It's only ever put in the
-   address bar on Amazon tablets or on request, because a friend who opened it would land in this family.
+   address bar on Amazon tablets (quietly) or on request, because a friend who opened it would land in this family.
    The link to send to people is #family=CODE, which asks first. */
 const AMAZON=/Silk|\bKF[A-Z]{2,}/.test(navigator.userAgent)&&!IN_APP;
 function useHomeLink(){ history.replaceState(null,'',`${location.pathname}${location.search}#home=${showCode(saved.family.code)}`); dropManifest(); }
@@ -152,10 +219,10 @@ async function comeHome(code){
   if(on===undefined){ m.innerHTML='<h2>NO INTERNET</h2><p class="mtext">Your progress is safe online. Connect to the internet, then try again.</p><div class="extras"><button class="cta small" id="fagain">Try again</button><button class="ghost" id="fno">Play without it</button></div>';
     m.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; if(b.id==='fagain') comeHome(code); else m.remove(); }; return; }
   if(!on) return joinFamily(code);   // deleted: says so
-  takeFamily(code,on.doc); m.remove(); startScreen(); familySync(); if(saved.players.length>1) playersModal();
+  takeFamily(code,on.doc); if(AMAZON) useHomeLink(); m.remove(); startScreen(); familySync(); if(saved.players.length>1) playersModal();
 }
 /* an empty device takes the family's players as they are */
-function takeFamily(code,doc){ saved.family={code,base:doc,gone:[],pend:null,at:0};
+function takeFamily(code,doc){ saved.family={code,base:doc,gone:[],pend:null,at:0,login:doc.login};
   if(doc.kids.length){ saved.players=doc.kids.map(k=>fixPlayer({...newPlayer(k.name),...copyOf(k)})); saved.cur=0; } store.set(saved); }
 const emptyDevice=()=>saved.players.every(blankPlayer);
 function enterFamily(){
@@ -180,12 +247,12 @@ async function joinFamily(code){
     if(b.dataset.v){ b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); return; }
     if(b.id==='fno'){ m.remove(); if(location.hash) history.replaceState(null,'',location.pathname+location.search); return; }
     if(b.id!=='fyes') return;
-    twins.forEach(([p,k],i)=>{ const add=m.querySelector(`.twin .seg[data-i="${i}"] .on`).dataset.v==='add', g=p.game;
-      const both=add?mergeKid(blankKid(k.id),k,{...famCopy(p),id:k.id}):copyOf(k);
+    twins.forEach(([p,k],i)=>{ const add=m.querySelector(`.twin .seg[data-i="${i}"] .on`).dataset.v==='add', both=add?mergeKid(blankKid(k.id),k,{...famCopy(p),id:k.id}):copyOf(k);
       if(add) Object.assign(both,copyOf((SI[p.stepId]>SI[k.stepId]?(({grade,stepId,win})=>({grade,stepId,win}))(p):{grade:k.grade,stepId:k.stepId,win:k.win})));   // keep the higher math level
-      Object.assign(p,both,{game:g}); fixPlayer(p); });
-    if(!mine.length) takeFamily(code,on.doc); else { saved.family={code,base:on.doc,gone:[],pend:null,at:0}; store.set(saved); }
-    m.remove(); startScreen(); familySync(); if(AMAZON) homeNote(); };
+      Object.assign(p,both); fixPlayer(p); });
+    for(const p of mine){ const k=on.doc.kids.find(k=>k.id===p.id); if(k&&!twins.some(t=>t[0]===p)) fixPlayer(Object.assign(p,rejoinKid(k,famCopy(p)))); }
+    if(!mine.length) takeFamily(code,on.doc); else { saved.family={code,base:on.doc,gone:[],pend:null,at:0,login:on.doc.login}; store.set(saved); }
+    if(AMAZON) useHomeLink(); m.remove(); startScreen(); familySync(); };
 }
 function checkFamilyLink(){
   const x=location.hash.match(/^#(?:family|home)=([\w-]+)$/), home=location.hash.startsWith('#home='); if(!x||!FAMILY_URL) return;   // the # part stays in the address, so a bookmark can bring the family back
@@ -195,24 +262,25 @@ function checkFamilyLink(){
 }
 function dropManifest(){ const mf=document.querySelector('link[rel=manifest]'); if(mf) mf.remove(); }
 addEventListener('hashchange',checkFamilyLink);
-function familyShare(fresh){
-  const m=famModal(`<h2>${fresh?'FAMILY SAVING IS ON':'YOUR FAMILY LINK'}</h2><p class="mtext">Open this link once on each of your devices, and keep a copy somewhere safe.</p>
+function familyShare(){
+  const m=famModal(`<h2>YOUR FAMILY LINK</h2><p class="mtext">Open this link once on each of your devices, and keep a copy somewhere safe.</p>
     <div class="bcode">${showCode(saved.family.code)}</div><p class="mtext small">In the Fire app, type the code instead. Only share these with family. For friends, send the normal game link.</p>
     <div class="extras"><button class="cta small" id="fsend">Send family link</button><button class="ghost" id="fno">Done</button></div>`);
-  m.onclick=async e=>{ const b=e.target.closest('button'); if(!b) return; if(b.id==='fno'){ m.remove(); if($('#kick')) startScreen(); if(fresh&&AMAZON) homeNote(); return; }
+  m.onclick=async e=>{ const b=e.target.closest('button'); if(!b) return; if(b.id==='fno'){ m.remove(); if($('#kick')) startScreen(); return; }
     const url=familyLink(); if(navigator.share) try{ return await navigator.share({title:'Football Math family link',url}); }catch(x){ if(x.name==='AbortError') return; }
     try{ await navigator.clipboard.writeText(url); b.textContent='Link copied!'; }catch(x){ b.textContent='Use the code instead'; } };
 }
 function familyOff(){
   const m=famModal(`<h2>TURN OFF?</h2><p class="mtext">Progress stays on this device either way.</p><div class="extras"><button class="cta small" id="fno">Keep it on</button><button class="ghost" id="fleave">Turn off on this device</button><button class="cta small danger" id="fdel">Delete online for everyone</button></div>`);
   m.onclick=async e=>{ const b=e.target.closest('button'); if(!b) return; if(b.id==='fno') return m.remove();
-    if(b.id==='fdel'){ if(b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent='Tap again to delete'; return; } try{ const r=await call('DELETE',saved.family.code); if(r.status!==200) throw 0; }catch(x){ return famNote(OFFLINE); } }
+    if(b.id==='fdel'){ if(b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent='Tap again to delete'; return; } try{ const code=saved.family.code, on=await fetchFamily(code), l=(on&&on.doc.login)||saved.family.login;   // the newest password, even if it was changed on another device
+      const r=await call('DELETE',code); if(r.status!==200) throw 0; if(l) await call('DELETE',l.key).catch(()=>{}); }catch(x){ return famNote(OFFLINE); } }
     saved.family=null; store.set(saved); if(location.hash) history.replaceState(null,'',location.pathname+location.search); m.remove(); startScreen(); };
 }
 /* Settings row + the line on the start screen */
-const familyHTML=()=>!FAMILY_URL?'':`<div class="setrow"><span class="label">Family saving</span>${famOn()?`<div class="extras"><button class="cta small" id="fshow">Family link</button>${IN_APP?'':'<button class="ghost" id="fhome">Tablet forgets?</button>'}<button class="ghost" id="foff">Turn off</button></div><div class="note">Progress is saved online and shared with your family's devices.</div>`
-  :`<div class="extras"><button class="ghost" id="fon">Set up family saving</button></div><div class="note">Saves progress online, so a cleared tablet can get it back, and shares it between your devices.</div>`}</div>`;
-function bindFamily(){ if($('#fon')) $('#fon').onclick=familyIntro; if($('#fshow')) $('#fshow').onclick=()=>familyShare(); if($('#fhome')) $('#fhome').onclick=homeNote; if($('#foff')) $('#foff').onclick=familyOff; if($('#famboard')) $('#famboard').onclick=familyBoard; }
+const familyHTML=()=>!FAMILY_URL?'':`<div class="setrow"><span class="label">Family saving</span>${famOn()?`${saved.family.login?`<div class="note">Signed in as <b>${esc(saved.family.login.name)}</b></div>`:''}<div class="extras"><button class="${saved.family.login?'ghost':'cta small'}" id="fpass">${saved.family.login?'Change password':'Set a family password'}</button><button class="ghost" id="fshow">Family link</button>${IN_APP?'':'<button class="ghost" id="fhome">Tablet forgets?</button>'}<button class="ghost" id="foff">Turn off</button></div><div class="note">Progress is saved online and shared with your family's devices.</div>`
+  :`<div class="extras"><button class="cta small" id="fin2">Family sign-in</button><button class="ghost" id="fon">Set up family saving</button></div><div class="note">Saves progress online, so a cleared tablet can get it back, and shares it between your devices.</div>`}</div>`;
+function bindFamily(){ if($('#fpass')) $('#fpass').onclick=pickLogin; if($('#fin2')) $('#fin2').onclick=signIn; if($('#fon')) $('#fon').onclick=familyIntro; if($('#fshow')) $('#fshow').onclick=familyShare; if($('#fhome')) $('#fhome').onclick=homeNote; if($('#foff')) $('#foff').onclick=familyOff; if($('#famboard')) $('#famboard').onclick=familyBoard; }
 function showSaveLine(){ const el=$('#saveline'); if(el){ el.innerHTML=saveStatus(); bindSaveStatus(); } }
 
 /* =========================================================

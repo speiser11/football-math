@@ -274,3 +274,4 @@ details.parents{margin:16px auto 0; max-width:420px} details.parents summary{cur
 .fboard{display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin:0 0 16px; max-width:720px}
 .fkid{width:158px; padding:14px 10px; text-align:center} .fkid .fn{font-family:'Saira Condensed'; font-weight:900; font-size:24px; margin-top:4px} .fkid .fs{font-size:17px; margin-top:3px} .fkid .note{margin-top:6px}
 .homeurl{font-size:19px; letter-spacing:1px; word-break:break-all; max-width:440px; margin:0 auto 14px; text-align:center}
+.lform{width:100%; max-width:340px} .lform label{display:block; text-align:center; color:var(--mute); font-size:15px; margin-bottom:12px} .lform .note{text-align:center; min-height:18px; margin:0 auto 8px; font-size:14px}

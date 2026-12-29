@@ -47,17 +47,16 @@ function whenText(t){ const d=new Date(t), days=Math.round((new Date().setHours(
 function saveStatus(){
   const p=me();
   if(!store.ok) return `<div class="savebad">⚠️ This browser is not saving. Progress will be gone when it closes. (A private window can cause this.)</div>`;
-  if(saved.players.length===1&&blankPlayer(p)) return `<button class="ghost" id="hadsave">Played before? Bring it back</button>`;
-  if(famOn()) return `<div class="saveok">${FAM.state==='wait'?'✓ Saved on this device. It goes online when the internet is back.':saved.family.at?`✓ Saved online for the family · ${whenText(saved.family.at)}`:'Saving online…'}</div>`;
+  if(saved.players.length===1&&blankPlayer(p)) return `<button class="ghost" id="hadsave">${FAMILY_URL?'Family sign-in':'Played before? Bring it back'}</button>`;
+  if(famOn()) return `<div class="saveok">${FAM.state==='wait'?'✓ Saved on this device. It goes online when the internet is back.':saved.family.at?`✓ Saved online for the family · ${whenText(saved.family.at)}`:'Saving online…'}</div>${saved.family.login?'':'<button class="ghost" id="setpw">🔑 Grown-ups: set a family password</button>'}`;
   return `<div class="saveok">✓ ${esc(p.name)}'s progress is saved here${p.played?` · last played ${whenText(p.played)}`:''}</div>
-    ${gamesDone(p)-p.backedUp>=BACKUP_EVERY?`<button class="ghost" id="nudge">📌 Grown-ups: ${FAMILY_URL?'keep progress safe online':`back up ${esc(p.name)}'s progress`}</button>`:''}`;
+    ${gamesDone(p)-p.backedUp>=BACKUP_EVERY?`<button class="ghost" id="nudge">📌 Grown-ups: ${FAMILY_URL?'keep progress safe online':`back up ${esc(p.name)}'s progress`}</button>`:''}${FAMILY_URL?'<button class="ghost" id="fsign">Family sign-in</button>':''}`;
 }
 function bindSaveStatus(){
   const open=()=>{ const d=$('.settings'); d.open=true; $('#bcode').scrollIntoView({block:'center'}); };
   if($('#nudge')) $('#nudge').onclick=FAMILY_URL?familyIntro:open;
-  if($('#hadsave')) $('#hadsave').onclick=()=>{ const code=()=>{ open(); $('#bopen').click(); }; if(!FAMILY_URL) return code();
-    const m=famModal(`<h2>WELCOME BACK</h2><p class="mtext">What do you have?</p><div class="extras"><button class="cta small" id="hfam">Family code</button><button class="cta small" id="hbak">Backup code</button><button class="ghost" id="fno">Close</button></div>`);
-    m.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; m.remove(); if(b.id==='hfam') enterFamily(); else if(b.id==='hbak') code(); }; };
+  if($('#setpw')) $('#setpw').onclick=pickLogin; if($('#fsign')) $('#fsign').onclick=signIn;
+  if($('#hadsave')) $('#hadsave').onclick=()=>{ if(FAMILY_URL) return signIn(); open(); $('#bopen').click(); };
 }
 
 /* =========================================================

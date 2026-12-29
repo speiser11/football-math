@@ -2,7 +2,8 @@
    Off until a grown-up turns it on. No accounts: a random family code is the key. The save is encrypted here before it
    is sent, so the server (server/worker.js) can't read it. Playing never waits for the internet.
    Plain script (no modules): shares globals with the other js/ files. Load order is set in index.html. */
-const FAMILY_URL='';   // the server's address. Empty = the whole feature is hidden
+const SITE='https://footballmath.pages.dev';
+const FAMILY_URL=[new URL(SITE).hostname,'appassets.androidplatform.net'].includes(location.hostname)?SITE:'';   // the server. Empty (old address, local testing) = the whole feature is hidden
 
 /* =========================================================
    MERGING. saved.family = {code, base, gone, pend, at}
@@ -118,7 +119,7 @@ document.addEventListener('visibilitychange',()=>{ if(document.hidden||Date.now(
 /* =========================================================
    TURNING IT ON, JOINING, LEAVING
    ========================================================= */
-const familyLink=()=>`${IN_APP?'https://speiser11.github.io/football-math/':location.origin+location.pathname}#family=${showCode(saved.family.code)}`;
+const familyLink=()=>`${IN_APP?SITE+'/':location.origin+location.pathname}#family=${showCode(saved.family.code)}`;
 function famModal(html){ document.querySelectorAll('.modal.fam').forEach(m=>m.remove()); const m=document.createElement('div'); m.className='modal fam'; m.innerHTML=html; document.body.appendChild(m); return m; }
 const famNote=t=>{ const m=famModal(`<h2>FAMILY SAVING</h2><p class="mtext">${t}</p><button class="cta small" id="fok">OK</button>`); m.querySelector('#fok').onclick=()=>{ m.remove(); if($('#kick')) startScreen(); }; };
 const OFFLINE='Could not reach the save server. Check the internet and try again. Everything is still saved on this device.';

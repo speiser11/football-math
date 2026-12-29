@@ -1,23 +1,42 @@
-/* Football Math — family saving: a tiny online store (Cloudflare Worker + D1 database).
+/* Football Math — the server behind https://footballmath.pages.dev. It does two jobs:
+   1. SITE: hands out the game files, fetched from env.SITE_SRC (normally the GitHub Pages copy, so pushing to main
+      updates this address too). Only the files the game needs; see FILES.
+   2. FAMILY SAVING: a tiny online store in a D1 database.
    It holds one encrypted blob per family. The game encrypts and decrypts on the device (js/family.js), so nothing
    readable is ever stored here: no names, no scores, no family codes, no IP addresses.
      GET    /s/<id>               → {rev, blob}  |  404
      PUT    /s/<id> {rev, blob}   → {rev}  |  409 if someone else saved first (rev 0 = create)
      DELETE /s/<id>               → {ok}
    <id> is a hash of the family code; the code itself never leaves the device. */
-const ORIGINS = ['https://speiser11.github.io', 'https://appassets.androidplatform.net'];
+const ORIGINS = ['https://footballmath.pages.dev', 'https://appassets.androidplatform.net'];
 const MAX_BLOB = 400000, MAX_FAMILIES = 1000, DAY = 864e5, KEEP_DAYS = 548;   // unused for 18 months → deleted
+
+const FILES = /^(index\.html|sw\.js|manifest\.json|icon-\d+\.png|css\/[\w-]+\.css|js\/[\w-]+\.js|snd\/[\w-]+\.mp3|app\/(index\.html|football-math\.apk))$/;
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', png: 'image/png', mp3: 'audio/mpeg', apk: 'application/vnd.android.package-archive' };
+
+async function site(req, env, url) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Not allowed', { status: 405 });
+  if (url.pathname === '/app') return Response.redirect(url.origin + '/app/', 301);
+  const path = url.pathname.slice(1) + (url.pathname.endsWith('/') ? 'index.html' : '');
+  if (!FILES.test(path)) return new Response('Not found', { status: 404 });
+  const fresh = /\.html$|^sw\.js$|\.json$/.test(path);   // these must update right away; css/js have ?v= in their address
+  const r = await fetch(env.SITE_SRC + path + url.search, { cf: { cacheTtlByStatus: { '200-299': fresh ? 30 : 86400, '300-599': 0 }, cacheEverything: true } });
+  if (!r.ok) return new Response('The game is taking a break. Try again in a minute.', { status: r.status === 404 ? 404 : 503, headers: { 'Cache-Control': 'no-store' } });
+  return new Response(r.body, { headers: { 'Content-Type': TYPES[path.split('.').pop()], 'Cache-Control': fresh ? 'no-cache' : 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' } });
+}
 
 export default {
   async fetch(req, env) {
+    const url = new URL(req.url);
+    if (env.SITE_SRC && !url.pathname.startsWith('/s/')) return site(req, env, url);
     const origin = req.headers.get('Origin') || '';
     const okOrigin = ORIGINS.includes(origin) || (env.TEST && origin.startsWith('http://localhost:'));
     const head = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Vary': 'Origin',
       ...(okOrigin ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET,PUT,DELETE', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' } : {}) };
     const reply = (code, body) => new Response(JSON.stringify(body), { status: code, headers: head });
-    if (!okOrigin) return reply(403, { error: 'origin' });
+    if (!okOrigin && !(origin === '' && req.method === 'GET')) return reply(403, { error: 'origin' });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: head });
-    const id = (new URL(req.url).pathname.match(/^\/s\/([0-9a-f]{32})$/) || [])[1];
+    const id = (url.pathname.match(/^\/s\/([0-9a-f]{32})$/) || [])[1];
     if (!id) return reply(400, { error: 'path' });
     const now = Date.now(), sql = (q, ...a) => env.DB.prepare(q).bind(...a);
     try {

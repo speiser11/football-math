@@ -3,7 +3,7 @@
 const {chromium}=require('playwright'),fs=require('fs');(async()=>{
 const S=await require('./family_server.js')(),b=await chromium.launch(),SP=process.argv[2]||'/tmp',U='http://localhost:8765/',errs=[];let fails=0;
 const T=(n,ok,x='')=>{ if(!ok)fails++; console.log(ok?'ok  ':'FAIL',n,ok?'':x); };
-const js=fs.readFileSync(__dirname+'/../js/family.js','utf8').replace(/const FAMILY_URL='[^']*'/,"const FAMILY_URL='http://localhost:8790'");
+const js=fs.readFileSync(__dirname+'/../js/family.js','utf8').replace(/const FAMILY_URL=.*?;/,"const FAMILY_URL='http://localhost:8790';");
 const tablet=async(u=U,o={})=>{ const c=await b.newContext({serviceWorkers:'block',viewport:{width:800,height:1100},...o}); await c.route('**/js/family.js*',r=>r.fulfill({contentType:'application/javascript',body:js})); c.on('page',p=>p.on('pageerror',e=>errs.push(e.message))); const p=await c.newPage(); await p.goto(u); await p.waitForSelector('#kick'); p.c=c; return p; };
 const sync=p=>p.evaluate(async()=>{ while(FAM.busy) await new Promise(r=>setTimeout(r,20)); await familySync(); while(FAM.busy) await new Promise(r=>setTimeout(r,20)); });
 const kid=(p,n)=>p.evaluate(n=>{ const k=saved.players.find(x=>x.name===n); return k&&{w:k.record.w,l:k.record.l,s:k.stars,o:k.owned.join(),step:k.stepId,f:k.facts['6x7']}; },n);

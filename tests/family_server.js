@@ -9,6 +9,6 @@ module.exports=async(port=8790)=>{
   ctl.srv=http.createServer(async(q,s)=>{ if(ctl.down) return q.socket.destroy(); let body=''; for await(const c of q) body+=c; ctl.hits++;
     const r=await worker.fetch(new Request('http://x'+q.url,{method:q.method,headers:q.headers,body:body||undefined}),ctl.env);
     if(q.method==='PUT'&&r.status===200&&ctl.loseReply>0){ ctl.loseReply--; return q.socket.destroy(); }   // saved, but the answer never arrives
-    s.writeHead(r.status,Object.fromEntries(r.headers)); s.end(await r.text()); });
+    s.writeHead(r.status,Object.fromEntries(r.headers)); const out=Buffer.from(await r.arrayBuffer()); s.end(ctl.patch?ctl.patch(q.url,out.toString('latin1'))===out.toString('latin1')?out:Buffer.from(ctl.patch(q.url,out.toString('utf8'))):out); });
   await new Promise(r=>ctl.srv.listen(port,r)); return ctl;
 };

@@ -48,6 +48,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   const local = url.origin === self.location.origin;
+  if (local && url.pathname.startsWith('/s/')) return;   // family saving: always the server, never a saved copy
   if (!local && !FONT_HOSTS.includes(url.hostname)) return;
 
   if (req.mode === 'navigate') {            // the page: network first, saved copy if offline / slow

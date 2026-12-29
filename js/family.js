@@ -66,7 +66,7 @@ const showCode=c=>c.match(/.{4}/g).join('-');
 const cleanCode=s=>{ const c=String(s).toUpperCase().replace(/[\s-]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1'); return c.length===16&&[...c].every(x=>B32.includes(x))?c:null; };
 async function call(method,code,body){
   const stop=new AbortController(), t=setTimeout(()=>stop.abort(),12000);
-  try{ const r=await fetch(`${FAMILY_URL}/s/${await famId(code)}`,{method,signal:stop.signal,...(body?{body:JSON.stringify(body),headers:{'Content-Type':'application/json'}}:{})});
+  try{ const r=await fetch(`${FAMILY_URL}/s/${await famId(code)}${method==='GET'?'?t='+Date.now():''}`,{method,cache:'no-store',signal:stop.signal,...(body?{body:JSON.stringify(body),headers:{'Content-Type':'application/json'}}:{})});
     return {status:r.status,data:await r.json().catch(()=>({}))}; } finally{ clearTimeout(t); }
 }
 /* the family save online: {rev, doc}, or null if there is none for this code */

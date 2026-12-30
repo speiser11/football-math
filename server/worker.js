@@ -9,7 +9,7 @@
      DELETE /s/<id>               → {ok}
    <id> is a hash of the family code; the code itself never leaves the device. */
 const ORIGINS = ['https://footballmath.pages.dev', 'https://appassets.androidplatform.net'];
-const MAX_BLOB = 400000, MAX_FAMILIES = 1000, DAY = 864e5, KEEP_DAYS = 548;   // unused for 18 months → deleted
+const MAX_BLOB = 400000, MAX_FAMILIES = 1000, DAY = 864e5, KEEP_DAYS = 548, MAX_MISSES = 20, NOTE = 100;   // unused for 18 months → deleted
 
 const FILES = /^(index\.html|sw\.js|manifest\.json|icon-\d+\.png|css\/[\w-]+\.css|js\/[\w-]+\.js|snd\/[\w-]+\.mp3|app\/(index\.html|football-math\.apk))$/;
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', png: 'image/png', mp3: 'audio/mpeg', apk: 'application/vnd.android.package-archive' };
@@ -39,10 +39,18 @@ export default {
     const id = (url.pathname.match(/^\/s\/([0-9a-f]{32})$/) || [])[1];
     if (!id) return reply(400, { error: 'path' });
     const now = Date.now(), sql = (q, ...a) => env.DB.prepare(q).bind(...a);
+    // Family numbers are short, so guessing is limited: MAX_MISSES wrong tries per hour from one place (a hash of the address,
+    // dropped after the hour). Devices that already joined keep syncing even then: only small notes and unknown ids are held back.
+    const hour = Math.floor(now / 36e5);
+    let who; const from = async () => who = who || [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(hour + '|' + (req.headers.get('CF-Connecting-IP') || ''))))].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('');
+    const held = async () => ((await sql('SELECT n FROM misses WHERE who=?', await from()).first()) || { n: 0 }).n >= MAX_MISSES;
+    const miss = async () => { await sql('DELETE FROM misses WHERE hour<?', hour).run(); await sql('INSERT INTO misses (who, hour, n) VALUES (?,?,1) ON CONFLICT(who) DO UPDATE SET n=n+1', await from(), hour).run(); };
+    const slow = () => reply(429, { error: 'slow' });
     try {
       if (req.method === 'GET') {
         const row = await sql('SELECT rev, blob, used FROM families WHERE id=?', id).first();
-        if (!row) return reply(404, { error: 'none' });
+        if ((!row || row.blob.length < NOTE) && await held()) return slow();
+        if (!row) { await miss(); return reply(404, { error: 'none' }); }
         if (now - row.used > DAY) await sql('UPDATE families SET used=? WHERE id=?', now, id).run();
         return reply(200, { rev: row.rev, blob: row.blob });
       }
@@ -53,15 +61,22 @@ export default {
         if (!b || !Number.isInteger(b.rev) || b.rev < 0 || typeof b.blob !== 'string' || !/^[A-Za-z0-9+/=.]+$/.test(b.blob)) return reply(400, { error: 'body' });
         let done;
         if (b.rev === 0) {
+          if (await held()) return slow();
           const n = await sql('SELECT COUNT(*) AS n FROM families').first();
           if (n.n >= MAX_FAMILIES) return reply(507, { error: 'full' });
           done = await sql('INSERT OR IGNORE INTO families (id, rev, blob, used) VALUES (?,1,?,?)', id, b.blob, now).run();
         } else done = await sql('UPDATE families SET rev=rev+1, blob=?, used=? WHERE id=? AND rev=?', b.blob, now, id, b.rev).run();
+        if (!done.meta.changes && b.rev === 0) await miss();
         return done.meta.changes ? reply(200, { rev: b.rev + 1 }) : reply(409, { error: 'newer' });
       }
-      if (req.method === 'DELETE') { await sql('DELETE FROM families WHERE id=?', id).run(); return reply(200, { ok: true }); }
+      if (req.method === 'DELETE') {
+        const row = await sql('SELECT length(blob) AS size FROM families WHERE id=?', id).first();
+        if ((!row || row.size < NOTE) && await held()) return slow();
+        if (!row) await miss(); else await sql('DELETE FROM families WHERE id=?', id).run();
+        return reply(200, { ok: true });
+      }
       return reply(405, { error: 'method' });
     } catch (e) { return reply(500, { error: 'server' }); }
   },
-  async scheduled(ev, env) { await env.DB.prepare('DELETE FROM families WHERE used<?').bind(Date.now() - KEEP_DAYS * DAY).run(); },
+  async scheduled(ev, env) { await env.DB.prepare('DELETE FROM families WHERE used<?').bind(Date.now() - KEEP_DAYS * DAY).run(); await env.DB.prepare('DELETE FROM misses').run(); },
 };

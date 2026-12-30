@@ -33,6 +33,7 @@ function startScreen(){
     <h1 class="title">FOOTBALL<span>MATH</span></h1>
     <p class="tagline">Solve it to run the play. Bigger plays, harder math.</p>
     <button class="who" id="who">${helmetSVG(h,30)}<span class="wn">${esc(me().name)}</span><span class="ws">${saved.players.length>1?'Switch player':'Add a player'}</span></button>
+    ${FAMILY_URL&&!famOn()?'<button class="who joinfam" id="fsign">🏈 <span class="wn">Join family</span></button>':''}
     ${starButton()}
     ${me().game?`<button class="cta keep" id="keep">▶ KEEP PLAYING<small>${gameLine(me().game)}</small></button>`:''}
     <div class="matchup">
@@ -63,6 +64,7 @@ function startScreen(){
   </div>`;
   $('#grade').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; const g=+b.dataset.v; if(g===me().grade) return;
     me().grade=g; resetLadder(); startScreen(); };
+  if($('#fsign')) $('#fsign').onclick=signIn;
   $('#ladreset').onclick=()=>{ resetLadder(); $('#ladder').innerHTML=ladderText(); };
   bindSeg('am','ansMode',0,me()); bindSeg('opp','opp',0,me()); bindSeg('qlen','qLen',1); bindSeg('pc','pclock',1);
   // Phones play nothing until the first tap, so "on but not playing yet" says "Tap for music" and a tap starts it

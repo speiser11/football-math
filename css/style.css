@@ -274,4 +274,7 @@ details.parents{margin:16px auto 0; max-width:420px} details.parents summary{cur
 .fboard{display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin:0 0 16px; max-width:720px}
 .fkid{width:158px; padding:14px 10px; text-align:center} .fkid .fn{font-family:'Saira Condensed'; font-weight:900; font-size:24px; margin-top:4px} .fkid .fs{font-size:17px; margin-top:3px} .fkid .note{margin-top:6px}
 .homeurl{font-size:19px; letter-spacing:1px; word-break:break-all; max-width:440px; margin:0 auto 14px; text-align:center}
-.lform{width:100%; max-width:340px} .lform label{display:block; text-align:center; color:var(--mute); font-size:15px; margin-bottom:12px} .lform .note{text-align:center; min-height:18px; margin:0 auto 8px; font-size:14px}
+.lform{width:100%; max-width:340px} .lform .note{text-align:center; min-height:22px; margin:8px auto; font-size:16px}
+.pname.pin{font-size:44px; letter-spacing:10px; padding:10px 0 10px 10px; text-align:center} .fpin{font-size:20px; color:var(--gold); letter-spacing:2px}
+.who.joinfam{padding:9px 20px; border-color:var(--gold)} .joinfam .wn{color:var(--gold)}
+.linkbtn{background:none; border:0; color:var(--mute); text-decoration:underline; font-size:14px; padding:12px; margin-top:6px}

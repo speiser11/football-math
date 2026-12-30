@@ -1,6 +1,6 @@
 /* Football Math — family.js: optional online saving shared by a family's devices, and the Family board.
-   Off until a grown-up turns it on. No accounts: a random family code is the key, and a family name + password the
-   parent picks can look that code up on a new device. The save is encrypted here before it
+   Off until a grown-up turns it on. No accounts: a random family code is the key, and a short family
+   number the parent picks can look that code up on a new device. The save is encrypted here before it
    is sent, so the server (server/worker.js) can't read it. Playing never waits for the internet.
    Plain script (no modules): shares globals with the other js/ files. Load order is set in index.html. */
 const SITE='https://footballmath.pages.dev';
@@ -137,8 +137,8 @@ const famNote=t=>{ const m=famModal(`<h2>FAMILY SAVING</h2><p class="mtext">${t}
 const OFFLINE='Could not reach the save server. Check the internet and try again. Everything is still saved on this device.';
 function familyIntro(){
   const m=famModal(`<h2>FAMILY SAVING</h2><p class="mtext"><b>For grown-ups.</b> Keeps every kid's record, prizes and math level online, and shares them between your devices. No account or email.</p>
-    <p class="mtext small">What's stored: nicknames, scores, prizes and math results, scrambled on this device first so the save server can't read them. Anyone who has your family password or link can see and change it. You can delete it any time, and it's deleted if nobody plays for 18 months.</p>
-    <div class="extras"><button class="cta small" id="fnew">Set it up</button><button class="cta small" id="fjoin">Sign in</button><button class="ghost" id="fno">Not now</button></div>`);
+    <p class="mtext small">What's stored: nicknames, scores, prizes and math results, scrambled on this device first so the save server can't read them. Anyone who has your family number or link can see and change it. You can delete it any time, and it's deleted if nobody plays for 18 months.</p>
+    <div class="extras"><button class="cta small" id="fnew">Set it up</button><button class="ghost" id="fjoin">We have a number</button><button class="ghost" id="fno">Not now</button></div>`);
   m.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; if(b.id==='fno') m.remove(); else if(b.id==='fjoin') signIn(); else if(b.id==='fnew') pickLogin(); };
 }
 async function startFamily(){
@@ -147,59 +147,60 @@ async function startFamily(){
   saved.family={code,base:doc,gone:[],pend:null,at:0}; store.set(saved); await familySync(); return true;
 }
 /* =========================================================
-   FAMILY NAME + PASSWORD. Stretched (slowly, so guessing is slow) into a key; under that key the server keeps one tiny
-   scrambled note holding the family code. Signing in = open the note, then join with the code. The server never sees the
-   name or the password, so nobody can reset it, and it can't tell "wrong password" from "no such family".
-   saved.family.login = {name, key} is part of the family save, so every device can show the name and a change reaches all.
+   FAMILY NUMBER. A short number (4 to 8 digits) a parent picks, so a kid can get everyone back alone: "Join family" at
+   the top of the start screen, type it, done. It's stretched into a key; under that key the server keeps one tiny
+   scrambled note holding the long family code. A number this short can be guessed, so the server allows only a few wrong
+   tries an hour (server/worker.js), and the first ones anybody would try are refused here.
+   saved.family.login = {pin, key} is part of the family save, so every device can show the number and a change reaches all.
    ========================================================= */
-const plain=s=>String(s).normalize('NFKC').toLowerCase().replace(/[\s'’.,-]/g,'');   // capitals, spaces and punctuation from auto-correct don't matter
-async function loginKey(name,pw){
-  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(plain(pw)),'PBKDF2',false,['deriveBits']);
-  const u=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode('football-math login '+plain(name)),iterations:600000},k,128));
+const PIN=/^\d{4,8}$/;
+const easyPin=p=>/^(\d)\1+$/.test(p)||'01234567890'.includes(p)||'09876543210'.includes(p);
+async function loginKey(pin){
+  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);
+  const u=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode('football-math family number'),iterations:600000},k,128));
   return [...u].map(b=>B32[b&31]).join('');
 }
-async function readLogin(key){ const r=await call('GET',key); if(r.status===404&&r.data.error==='none') return null; if(r.status!==200) throw new Error('server '+r.status); return (await openBox(key,r.data.blob)).go; }
+const SLOW_DOWN='Too many tries. Ask a grown-up, or try again in an hour.';
+async function readLogin(key){ const r=await call('GET',key); if(r.status===404&&r.data.error==='none') return null; if(r.status===429) throw SLOW_DOWN; if(r.status!==200) throw new Error('server '+r.status); return (await openBox(key,r.data.blob)).go; }
 const putLogin=async(key,code)=>call('PUT',key,{rev:0,blob:await lockUp(key,{go:code})});
 /* once a month: the server drops notes nobody has opened for 18 months, so keep ours fresh (and put it back if it's missing) */
 async function keepLogin(){ const f=saved.family, l=f&&f.login; if(!l||Date.now()-(f.kept||0)<30*864e5) return;
   try{ if(await readLogin(l.key)===null) await putLogin(l.key,f.code); if(saved.family===f){ f.kept=Date.now(); store.set(saved,true); } }catch(e){} }
-function loginForm(title,text,btn,fresh,go,extra=''){
-  const m=famModal(`<h2>${title}</h2><p class="mtext">${text}</p><form class="lform"><label>Family name<input class="pname" id="lname" name="username" maxlength="30" autocomplete="username" autocapitalize="words" spellcheck="false"></label>
-    <label>Password<input class="pname" id="lpw" name="password" type="${fresh?'text':'password'}" maxlength="60" autocomplete="${fresh?'new':'current'}-password" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
-    <div class="note" id="lmsg"></div><div class="extras"><button class="cta small" id="lgo" type="submit">${btn}</button>${fresh?'':'<button class="ghost" id="lshow" type="button">Show password</button>'}${extra}<button class="ghost" id="fno" type="button">Cancel</button></div></form>`);
-  const q=s=>m.querySelector(s), say=(t,bad)=>{ q('#lmsg').textContent=t; q('#lmsg').className='note'+(bad?' bad':''); }; q('#lname').focus();
-  q('#fno').onclick=()=>m.remove(); if(q('#lshow')) q('#lshow').onclick=e=>{ const h=q('#lpw').type==='password'; q('#lpw').type=h?'text':'password'; e.target.textContent=h?'Hide password':'Show password'; };
-  if(q('#lcode')) q('#lcode').onclick=enterFamily;
-  q('form').onsubmit=async e=>{ e.preventDefault(); if(q('#lgo').disabled) return; const n=q('#lname').value.trim().replace(/\s+/g,' '), p=q('#lpw').value;
-    if(!plain(n)||!plain(p)) return say('Fill in both boxes.',true);
-    if(fresh&&(plain(p).length<8||plain(p).includes(plain(n))||plain(n).includes(plain(p)))) return say('Use at least 8 letters or numbers, without the family name in it. Three random words work well.',true);
+function pinForm(title,text,btn,fresh,go,extra=''){
+  const m=famModal(`<h2>${title}</h2><p class="mtext">${text}</p><form class="lform"><input class="pname pin" id="lpin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" aria-label="Family number">
+    <div class="note" id="lmsg"></div><div class="extras"><button class="cta small" id="lgo" type="submit">${btn}</button><button class="ghost" id="fno" type="button">Cancel</button></div>${extra}</form>`);
+  const q=s=>m.querySelector(s), say=(t,bad)=>{ q('#lmsg').textContent=t; q('#lmsg').className='note'+(bad?' bad':''); }; q('#lpin').focus();
+  q('#lpin').oninput=e=>{ e.target.value=e.target.value.replace(/\D/g,''); };
+  q('#fno').onclick=()=>m.remove(); if(q('#lcode')) q('#lcode').onclick=enterFamily;
+  q('form').onsubmit=async e=>{ e.preventDefault(); if(q('#lgo').disabled) return; const p=q('#lpin').value;
+    if(!PIN.test(p)) return say(fresh?'Use 4 to 8 numbers.':'Type your family number.',true);
+    if(fresh&&easyPin(p)) return say('Too easy to guess. Try jersey numbers the kids like.',true);
     q('#lgo').disabled=true; say('One second…');
-    let bad; try{ bad=await go(n,p); }catch(x){ bad=OFFLINE; }
+    let bad; try{ bad=await go(p); }catch(x){ bad=x===SLOW_DOWN?x:OFFLINE; }
     if(bad&&m.isConnected){ q('#lgo').disabled=false; say(bad,true); } };
-  return m;
 }
 /* set it (starting the family if there isn't one yet) or change it */
 function pickLogin(){
   const old=famOn()&&saved.family.login;
-  return loginForm(old?'CHANGE PASSWORD':'FAMILY SIGN-IN',old?'The old name and password will stop working. Devices that are signed in stay signed in.':'Pick a name and password for your family. Type them on any device to get everyone back.',famOn()?'Save':'Turn on',true,async(name,pw)=>{
-    const key=await loginKey(name,pw), there=await readLogin(key);
-    if(there&&!(famOn()&&there===saved.family.code)) return 'Please pick a different password.';
+  pinForm(old?'NEW FAMILY NUMBER':'PICK A FAMILY NUMBER',old?'The old number will stop working. Devices that are already in stay in.':'4 to 8 numbers the kids can remember. Typing it on any device brings everyone back.',famOn()?'Save':'Turn on',true,async pin=>{
+    const key=await loginKey(pin), there=await readLogin(key);
+    if(there&&!(famOn()&&there===saved.family.code)) return 'Please pick a different number.';
     if(!famOn()&&!await startFamily()) return;   // it said why
     const f=saved.family, was=f.login;
     if(!there){ const r=await putLogin(key,f.code); if(r.status!==200) throw 0; }
-    f.login={name,key}; f.kept=Date.now(); store.set(saved);
+    f.login={pin,key}; f.kept=Date.now(); store.set(saved);
     if(was&&was.key!==key) await call('DELETE',was.key).catch(()=>{});
     await familySync();
-    const m=famModal(`<h2>ALL SET</h2><p class="mtext">Family name: <b>${esc(name)}</b><br>Password: <b>${esc(pw)}</b></p><p class="mtext">Write these down or take a screenshot. On your other devices, tap <b>Family sign-in</b> on the start screen.</p><p class="mtext small">Nobody can reset a forgotten password, but you can change it in Settings on any device that's signed in.</p><button class="cta small" id="fok">Done</button>`);
+    const m=famModal(`<h2>ALL SET</h2><p class="mtext">Your family number:</p><div class="bcode">${pin}</div><p class="mtext">On your other devices, tap <b>Join family</b> at the top and type it.</p><p class="mtext small">Keep it in the family. Anyone who types it can see and change your kids' progress. You can find it in Settings on any device that has joined.</p><button class="cta small" id="fok">Done</button>`);
     m.querySelector('#fok').onclick=()=>{ m.remove(); if($('#kick')) startScreen(); };
   });
 }
 function signIn(){
-  return loginForm('FAMILY SIGN-IN',"Type your family's name and password.",'Sign in',false,async(name,pw)=>{
-    const code=await readLogin(await loginKey(name,pw));
-    if(!code) return 'No family has that name and password. Check both and try again.';
+  pinForm('JOIN FAMILY','Type your family number.','Go!',false,async pin=>{
+    const code=await readLogin(await loginKey(pin));
+    if(!code) return "That's not it. Try again!";
     if(emptyDevice()) comeHome(code); else joinFamily(code);
-  },'<button class="ghost" id="lcode" type="button">Use a family code</button>');
+  },'<div class="extras"><button class="linkbtn" id="lcode" type="button">Grown-ups: use a long family code</button></div>');
 }
 /* TABLETS THAT FORGET. Some browsers (Amazon Kids) erase a site's saves when they close. The "home" link, …/#home=CODE,
    is a bookmark for those: on an empty device it brings the family back without asking anything. It's only ever put in the
@@ -273,13 +274,13 @@ function familyShare(){
 function familyOff(){
   const m=famModal(`<h2>TURN OFF?</h2><p class="mtext">Progress stays on this device either way.</p><div class="extras"><button class="cta small" id="fno">Keep it on</button><button class="ghost" id="fleave">Turn off on this device</button><button class="cta small danger" id="fdel">Delete online for everyone</button></div>`);
   m.onclick=async e=>{ const b=e.target.closest('button'); if(!b) return; if(b.id==='fno') return m.remove();
-    if(b.id==='fdel'){ if(b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent='Tap again to delete'; return; } try{ const code=saved.family.code, on=await fetchFamily(code), l=(on&&on.doc.login)||saved.family.login;   // the newest password, even if it was changed on another device
+    if(b.id==='fdel'){ if(b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent='Tap again to delete'; return; } try{ const code=saved.family.code, on=await fetchFamily(code), l=(on&&on.doc.login)||saved.family.login;   // the newest number, even if it was changed on another device
       const r=await call('DELETE',code); if(r.status!==200) throw 0; if(l) await call('DELETE',l.key).catch(()=>{}); }catch(x){ return famNote(OFFLINE); } }
     saved.family=null; store.set(saved); if(location.hash) history.replaceState(null,'',location.pathname+location.search); m.remove(); startScreen(); };
 }
 /* Settings row + the line on the start screen */
-const familyHTML=()=>!FAMILY_URL?'':`<div class="setrow"><span class="label">Family saving</span>${famOn()?`${saved.family.login?`<div class="note">Signed in as <b>${esc(saved.family.login.name)}</b></div>`:''}<div class="extras"><button class="${saved.family.login?'ghost':'cta small'}" id="fpass">${saved.family.login?'Change password':'Set a family password'}</button><button class="ghost" id="fshow">Family link</button>${IN_APP?'':'<button class="ghost" id="fhome">Tablet forgets?</button>'}<button class="ghost" id="foff">Turn off</button></div><div class="note">Progress is saved online and shared with your family's devices.</div>`
-  :`<div class="extras"><button class="cta small" id="fin2">Family sign-in</button><button class="ghost" id="fon">Set up family saving</button></div><div class="note">Saves progress online, so a cleared tablet can get it back, and shares it between your devices.</div>`}</div>`;
+const familyHTML=()=>!FAMILY_URL?'':`<div class="setrow"><span class="label">Family saving</span>${famOn()?`${saved.family.login?`<div class="note">Family number: <b class="fpin">${esc(saved.family.login.pin)}</b></div>`:''}<div class="extras"><button class="${saved.family.login?'ghost':'cta small'}" id="fpass">${saved.family.login?'Change number':'Pick a family number'}</button><button class="ghost" id="fshow">Family link</button>${IN_APP?'':'<button class="ghost" id="fhome">Tablet forgets?</button>'}<button class="ghost" id="foff">Turn off</button></div><div class="note">Progress is saved online and shared with your family's devices.</div>`
+  :`<div class="extras"><button class="cta small" id="fin2">Join family</button><button class="ghost" id="fon">Set up family saving</button></div><div class="note">Saves progress online, so a cleared tablet can get it back, and shares it between your devices.</div>`}</div>`;
 function bindFamily(){ if($('#fpass')) $('#fpass').onclick=pickLogin; if($('#fin2')) $('#fin2').onclick=signIn; if($('#fon')) $('#fon').onclick=familyIntro; if($('#fshow')) $('#fshow').onclick=familyShare; if($('#fhome')) $('#fhome').onclick=homeNote; if($('#foff')) $('#foff').onclick=familyOff; if($('#famboard')) $('#famboard').onclick=familyBoard; }
 function showSaveLine(){ const el=$('#saveline'); if(el){ el.innerHTML=saveStatus(); bindSaveStatus(); } }
 

@@ -47,16 +47,16 @@ function whenText(t){ const d=new Date(t), days=Math.round((new Date().setHours(
 function saveStatus(){
   const p=me();
   if(!store.ok) return `<div class="savebad">⚠️ This browser is not saving. Progress will be gone when it closes. (A private window can cause this.)</div>`;
-  if(saved.players.length===1&&blankPlayer(p)) return `<button class="ghost" id="hadsave">${FAMILY_URL?'Family sign-in':'Played before? Bring it back'}</button>`;
-  if(famOn()) return `<div class="saveok">${FAM.state==='wait'?'✓ Saved on this device. It goes online when the internet is back.':saved.family.at?`✓ Saved online for the family · ${whenText(saved.family.at)}`:'Saving online…'}</div>${saved.family.login?'':'<button class="ghost" id="setpw">🔑 Grown-ups: set a family password</button>'}`;
+  if(saved.players.length===1&&blankPlayer(p)) return FAMILY_URL?'':`<button class="ghost" id="hadsave">Played before? Bring it back</button>`;   // with family saving, "Join family" is at the top instead
+  if(famOn()) return `<div class="saveok">${FAM.state==='wait'?'✓ Saved on this device. It goes online when the internet is back.':saved.family.at?`✓ Saved online for the family · ${whenText(saved.family.at)}`:'Saving online…'}</div>${saved.family.login?'':'<button class="ghost" id="setpw">🔑 Grown-ups: pick a family number</button>'}`;
   return `<div class="saveok">✓ ${esc(p.name)}'s progress is saved here${p.played?` · last played ${whenText(p.played)}`:''}</div>
-    ${gamesDone(p)-p.backedUp>=BACKUP_EVERY?`<button class="ghost" id="nudge">📌 Grown-ups: ${FAMILY_URL?'keep progress safe online':`back up ${esc(p.name)}'s progress`}</button>`:''}${FAMILY_URL?'<button class="ghost" id="fsign">Family sign-in</button>':''}`;
+    ${gamesDone(p)-p.backedUp>=BACKUP_EVERY?`<button class="ghost" id="nudge">📌 Grown-ups: ${FAMILY_URL?'keep progress safe online':`back up ${esc(p.name)}'s progress`}</button>`:''}`;
 }
 function bindSaveStatus(){
   const open=()=>{ const d=$('.settings'); d.open=true; $('#bcode').scrollIntoView({block:'center'}); };
   if($('#nudge')) $('#nudge').onclick=FAMILY_URL?familyIntro:open;
-  if($('#setpw')) $('#setpw').onclick=pickLogin; if($('#fsign')) $('#fsign').onclick=signIn;
-  if($('#hadsave')) $('#hadsave').onclick=()=>{ if(FAMILY_URL) return signIn(); open(); $('#bopen').click(); };
+  if($('#setpw')) $('#setpw').onclick=pickLogin;
+  if($('#hadsave')) $('#hadsave').onclick=()=>{ open(); $('#bopen').click(); };
 }
 
 /* =========================================================
